@@ -2,6 +2,7 @@ package application
 
 import (
 	"testing"
+	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -57,6 +58,15 @@ func (s orderQueryStoreStub) ListOrderSnapshotsByReseller(filter resellercontrac
 }
 func (s orderQueryStoreStub) StatsOrderSnapshotsByReseller(filter resellercontract.OrderSnapshotListFilter) (resellercontract.OrderStatsRow, error) {
 	return resellercontract.OrderStatsRow{}, nil
+}
+func (s orderQueryStoreStub) ListDownlineOrders(filter resellercontract.DownlineOrderFilter) ([]resellercontract.DownlineOrderRow, int64, error) {
+	return nil, 0, nil
+}
+func (s orderQueryStoreStub) GetWorkbench(resellerID uint, dayStart time.Time) (resellercontract.Workbench, error) {
+	return resellercontract.Workbench{}, nil
+}
+func (s orderQueryStoreStub) ListMembers(resellerID uint, page, pageSize int) ([]resellercontract.Member, int64, error) {
+	return nil, 0, nil
 }
 func (s orderQueryStoreStub) GetOrderSnapshotByResellerOrderNo(resellerID uint, orderNo string) (*resellercontract.OrderSnapshotRow, error) {
 	return nil, nil

@@ -76,14 +76,14 @@ type transaction struct {
 	db *gorm.DB
 }
 
-func (t *transaction) GetUserByEmail(email string) (*userdomain.User, error) {
+func (t *transaction) GetUserByEmail(siteResellerID uint, email string) (*userdomain.User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
 		return nil, nil
 	}
 	var user userdomain.User
 	err := t.db.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("email = ? AND deleted_at IS NULL", email).
+		Where("site_reseller_id = ? AND email = ? AND deleted_at IS NULL", siteResellerID, email).
 		First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -133,7 +133,7 @@ func (t *transaction) UpdateUser(user *userdomain.User) error {
 		Updates(user).Error
 }
 
-func (t *transaction) GetIdentityByProviderUserID(provider, providerUserID string) (*externalidentitydomain.Identity, error) {
+func (t *transaction) GetIdentityByProviderUserID(siteResellerID uint, provider, providerUserID string) (*externalidentitydomain.Identity, error) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	providerUserID = strings.TrimSpace(providerUserID)
 	if provider == "" || providerUserID == "" {
@@ -141,7 +141,7 @@ func (t *transaction) GetIdentityByProviderUserID(provider, providerUserID strin
 	}
 	var identity externalidentitydomain.Identity
 	err := t.db.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("provider = ? AND provider_user_id = ?", provider, providerUserID).
+		Where("site_reseller_id = ? AND provider = ? AND provider_user_id = ?", siteResellerID, provider, providerUserID).
 		First(&identity).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil

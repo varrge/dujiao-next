@@ -73,6 +73,7 @@ func openResellerAccountingServiceTestDB(t *testing.T) *gorm.DB {
 		&orderdomain.OrderRefundRecord{},
 		&resellerdomain.Profile{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 		&resellerdomain.LedgerEntry{},
 		&resellerdomain.WithdrawRequest{},
 		&resellerdomain.BalanceAccount{},
@@ -919,7 +920,7 @@ func TestResellerAccountingRefundDeductDoesNotOverDeductAcrossPartialRefunds(t *
 		t.Fatalf("refund deduct 2 failed: %v", err)
 	}
 
-	totalDeduct, err := repo.SumLedgerAmountByOrderAndType(order.ID, resellerdomain.LedgerTypeRefundDeduct)
+	totalDeduct, err := repo.SumLedgerAmountByOrderAndType(order.ID, *order.ResellerID, resellerdomain.LedgerTypeRefundDeduct)
 	if err != nil {
 		t.Fatalf("sum deduct failed: %v", err)
 	}

@@ -57,6 +57,7 @@ import { useRoute } from 'vue-router'
 import {
   Banknote,
   ClipboardCheck,
+  ClipboardList,
   FileText,
   Globe,
   LayoutGrid,
@@ -64,6 +65,8 @@ import {
   ShoppingBag,
   Tag,
   Upload,
+  UserCheck,
+  Users,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -89,6 +92,15 @@ const groupDefs: Array<{ key: string; titleKey: string; items: NavDef[] }> = [
       { to: '/reseller/finance', label: 'resellerConsole.nav.finance', icon: Banknote },
       { to: '/reseller/ledger', label: 'resellerConsole.nav.ledger', icon: FileText },
       { to: '/reseller/withdraws', label: 'resellerConsole.nav.withdraws', icon: Upload },
+    ],
+  },
+  {
+    key: 'team',
+    titleKey: 'resellerConsole.navGroups.team',
+    items: [
+      { to: '/reseller/downlines', label: 'resellerConsole.nav.downlines', icon: UserCheck },
+      { to: '/reseller/downline-orders', label: 'resellerConsole.nav.downlineOrders', icon: ClipboardList },
+      { to: '/reseller/members', label: 'resellerConsole.nav.members', icon: Users },
     ],
   },
   {

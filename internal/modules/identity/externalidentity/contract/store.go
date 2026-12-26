@@ -29,7 +29,8 @@ type TelegramUser struct {
 }
 
 type Store interface {
-	GetByProviderUserID(provider, providerUserID string) (*externalidentitydomain.Identity, error)
+	// GetByProviderUserID 在指定站点内按第三方账号查找；主站传 0。
+	GetByProviderUserID(siteResellerID uint, provider, providerUserID string) (*externalidentitydomain.Identity, error)
 	GetByUserProvider(userID uint, provider string) (*externalidentitydomain.Identity, error)
 	ListByUserID(userID uint) ([]externalidentitydomain.Identity, error)
 	ListTelegramUsers(filter TelegramUserFilter) ([]TelegramUser, int64, error)

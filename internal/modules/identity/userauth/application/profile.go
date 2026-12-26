@@ -24,7 +24,7 @@ func (s *Service) ResetPassword(email, code, newPassword string) error {
 	if err := passwordpolicy.Validate(s.cfg.Security.PasswordPolicy.ValidationPolicy(), newPassword); err != nil {
 		return err
 	}
-	user, err := s.userRepo.GetByEmail(normalized)
+	user, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (s *Service) SendChangeEmailCode(ctx context.Context, userID uint, kind, ne
 		if strings.EqualFold(normalized, user.Email) {
 			return ErrEmailChangeInvalid
 		}
-		exist, err := s.userRepo.GetByEmail(normalized)
+		exist, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 		if err != nil {
 			return err
 		}
@@ -215,7 +215,7 @@ func (s *Service) ChangeEmail(userID uint, newEmail, oldCode, newCode string) (*
 	if strings.EqualFold(normalized, user.Email) {
 		return nil, ErrEmailChangeInvalid
 	}
-	exist, err := s.userRepo.GetByEmail(normalized)
+	exist, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 	if err != nil {
 		return nil, err
 	}

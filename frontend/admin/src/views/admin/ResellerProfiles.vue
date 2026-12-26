@@ -26,7 +26,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { confirmAction } from '@/utils/confirm'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { formatDate, toRFC3339 } from '@/utils/format'
-import { getResellerProfileActionState, getResellerProfileStatusKey } from '@/utils/resellerManagement'
+import { getResellerMarkupErrorKey, getResellerProfileActionState, getResellerProfileStatusKey } from '@/utils/resellerManagement'
 import { adminUrl } from '@/utils/adminBase'
 
 const { t } = useI18n()
@@ -49,6 +49,7 @@ const pagination = ref({
 const filters = reactive({
   keyword: '',
   userId: '',
+  parentId: '',
   status: '__all__',
   settlementStatus: '__all__',
   createdFrom: '',
@@ -61,10 +62,12 @@ const userDetailLink = (userId: number) => adminUrl(`/users/${userId}`)
 const profileDetailLink = (profileId: number) => adminUrl(`/resellers/profiles/${profileId}`)
 
 const approveForm = reactive({
+  supplyMarkup: '0.00',
   defaultMarkup: '0.00',
   maxMarkup: '0.00',
 })
 const editForm = reactive({
+  supplyMarkup: '0.00',
   defaultMarkup: '0.00',
   maxMarkup: '0.00',
   settlementStatus: RESELLER_SETTLEMENT_STATUS_NORMAL,
@@ -82,6 +85,7 @@ const fetchRows = async (page = 1, options: ListFetchOptions = {}) => {
       page_size: pagination.value.page_size,
       keyword: filters.keyword || undefined,
       user_id: filters.userId || undefined,
+      parent_id: filters.parentId || undefined,
       status: normalizeFilterValue(filters.status) || undefined,
       settlement_status: normalizeFilterValue(filters.settlementStatus) || undefined,
       created_from: toRFC3339(filters.createdFrom),
@@ -140,32 +144,26 @@ const settlementClass = (status?: string) => {
 
 const openApproveDialog = (row: AdminResellerProfile) => {
   selectedProfile.value = row
+  approveForm.supplyMarkup = row.supply_markup_percent || '0.00'
   approveForm.defaultMarkup = row.default_markup_percent || '0.00'
   approveForm.maxMarkup = row.max_markup_percent || '0.00'
   showApproveDialog.value = true
 }
 
-const validateMarkupRange = (defaultMarkup: string, maxMarkup: string) => {
-  const defaultValue = Number(defaultMarkup.trim() || '0')
-  const maxValue = Number(maxMarkup.trim() || '0')
-  if (!Number.isFinite(defaultValue) || !Number.isFinite(maxValue) || defaultValue < 0 || maxValue < 0) {
-    notifyError(t('admin.resellerProfiles.actions.markupInvalid'))
-    return false
-  }
-  if (maxValue > 0 && defaultValue > maxValue) {
-    notifyError(t('admin.resellerProfiles.actions.markupRangeInvalid'))
-    return false
-  }
-  return true
+const validateMarkups = (form: { supplyMarkup: string; defaultMarkup: string; maxMarkup: string }) => {
+  const errorKey = getResellerMarkupErrorKey(form)
+  if (errorKey) notifyError(t(`admin.resellerProfiles.actions.${errorKey}`))
+  return !errorKey
 }
 
 const submitApproveProfile = async () => {
   const row = selectedProfile.value
   if (!row) return
-  if (!validateMarkupRange(approveForm.defaultMarkup, approveForm.maxMarkup)) return
+  if (!validateMarkups(approveForm)) return
   operatingId.value = row.id
   try {
     await adminAPI.approveResellerProfile(row.id, {
+      supply_markup_percent: approveForm.supplyMarkup.trim() || '0.00',
       default_markup_percent: approveForm.defaultMarkup.trim() || '0.00',
       max_markup_percent: approveForm.maxMarkup.trim() || '0.00',
     })
@@ -213,6 +211,7 @@ const submitReasonAction = async () => {
 
 const openEditDialog = (row: AdminResellerProfile) => {
   selectedProfile.value = row
+  editForm.supplyMarkup = row.supply_markup_percent || '0.00'
   editForm.defaultMarkup = row.default_markup_percent || '0.00'
   editForm.maxMarkup = row.max_markup_percent || '0.00'
   editForm.settlementStatus = row.settlement_status || RESELLER_SETTLEMENT_STATUS_NORMAL
@@ -223,10 +222,11 @@ const openEditDialog = (row: AdminResellerProfile) => {
 const submitEditProfile = async () => {
   const row = selectedProfile.value
   if (!row) return
-  if (!validateMarkupRange(editForm.defaultMarkup, editForm.maxMarkup)) return
+  if (!validateMarkups(editForm)) return
   operatingId.value = row.id
   try {
     await adminAPI.updateResellerProfile(row.id, {
+      supply_markup_percent: editForm.supplyMarkup.trim() || '0.00',
       default_markup_percent: editForm.defaultMarkup.trim() || '0.00',
       max_markup_percent: editForm.maxMarkup.trim() || '0.00',
       settlement_status: editForm.settlementStatus,
@@ -276,6 +276,9 @@ onMounted(() => {
         <div class="w-full md:w-32">
           <Input v-model="filters.userId" :placeholder="t('admin.resellerProfiles.filters.userId')" @update:modelValue="debouncedSearch" />
         </div>
+        <div class="w-full md:w-32">
+          <Input v-model="filters.parentId" :placeholder="t('admin.resellerProfiles.filters.parentId')" @update:modelValue="debouncedSearch" />
+        </div>
         <div class="w-full md:w-44">
           <Select v-model="filters.status" @update:modelValue="handleSearch">
             <SelectTrigger class="h-9 w-full">
@@ -314,15 +317,17 @@ onMounted(() => {
     </div>
 
     <div class="rounded-xl border border-border bg-card overflow-x-auto">
-      <Table class="min-w-[1280px]">
+      <Table class="min-w-[1440px]">
         <TableHeader class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
           <TableRow>
             <TableHead class="px-6 py-3">{{ t('admin.resellerProfiles.table.id') }}</TableHead>
             <TableHead class="min-w-[200px] px-6 py-3">{{ t('admin.resellerProfiles.table.user') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.resellerProfiles.table.status') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.resellerProfiles.table.settlement') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.resellerProfiles.table.defaultMarkup') }}</TableHead>
-            <TableHead class="px-6 py-3">{{ t('admin.resellerProfiles.table.maxMarkup') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.parent') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.status') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.settlement') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.supplyMarkup') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.defaultMarkup') }}</TableHead>
+            <TableHead class="whitespace-nowrap px-6 py-3">{{ t('admin.resellerProfiles.table.maxMarkup') }}</TableHead>
             <TableHead class="w-[240px] min-w-[180px] px-6 py-3">{{ t('admin.resellerProfiles.table.applyReason') }}</TableHead>
             <TableHead class="min-w-[180px] px-6 py-3">{{ t('admin.resellerProfiles.table.rejectReason') }}</TableHead>
             <TableHead class="min-w-[140px] px-6 py-3">{{ t('admin.resellerProfiles.table.reviewedAt') }}</TableHead>
@@ -332,12 +337,12 @@ onMounted(() => {
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="11" class="p-0">
-              <TableSkeleton :columns="11" :rows="5" />
+            <TableCell :colspan="13" class="p-0">
+              <TableSkeleton :columns="13" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="rows.length === 0">
-            <TableCell colspan="11" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.resellerProfiles.empty') }}</TableCell>
+            <TableCell colspan="13" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.resellerProfiles.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="item in rows" :key="item.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
@@ -356,16 +361,21 @@ onMounted(() => {
                 #{{ item.user_id }}
               </a>
             </TableCell>
-            <TableCell class="px-6 py-4 text-xs">
+            <TableCell class="whitespace-nowrap px-6 py-4 text-xs">
+              <a v-if="item.parent_id" :href="profileDetailLink(item.parent_id)" class="font-mono text-primary underline-offset-4 hover:underline">R#{{ item.parent_id }}</a>
+              <span v-else class="text-muted-foreground">{{ t('admin.resellerProfiles.table.parentMain') }}</span>
+            </TableCell>
+            <TableCell class="whitespace-nowrap px-6 py-4 text-xs">
               <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="statusClass(item.status)">
                 {{ statusLabel(item.status) }}
               </span>
             </TableCell>
-            <TableCell class="px-6 py-4 text-xs">
+            <TableCell class="whitespace-nowrap px-6 py-4 text-xs">
               <span class="inline-flex rounded-full border px-2.5 py-1 text-xs" :class="settlementClass(item.settlement_status)">
                 {{ settlementLabel(item.settlement_status) }}
               </span>
             </TableCell>
+            <TableCell class="px-6 py-4 font-mono text-xs">{{ item.supply_markup_percent }}</TableCell>
             <TableCell class="px-6 py-4 font-mono text-xs">{{ item.default_markup_percent || '0.00' }}</TableCell>
             <TableCell class="px-6 py-4 font-mono text-xs">{{ item.max_markup_percent || '0.00' }}</TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">
@@ -447,6 +457,11 @@ onMounted(() => {
         </DialogHeader>
         <div class="space-y-4">
           <div class="grid gap-2">
+            <Label>{{ t('admin.resellerProfiles.table.supplyMarkup') }}</Label>
+            <Input v-model="approveForm.supplyMarkup" inputmode="decimal" placeholder="0.00" />
+            <p class="text-xs text-muted-foreground">{{ t('admin.resellerProfiles.actions.supplyMarkupHint') }}</p>
+          </div>
+          <div class="grid gap-2">
             <Label>{{ t('admin.resellerProfiles.table.defaultMarkup') }}</Label>
             <Input v-model="approveForm.defaultMarkup" inputmode="decimal" placeholder="0.00" />
           </div>
@@ -489,6 +504,11 @@ onMounted(() => {
           <DialogTitle>{{ t('admin.resellerProfiles.actions.editDialogTitle', { id: selectedProfile?.id || '-' }) }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-2 sm:col-span-2">
+            <Label>{{ t('admin.resellerProfiles.table.supplyMarkup') }}</Label>
+            <Input v-model="editForm.supplyMarkup" inputmode="decimal" placeholder="0.00" />
+            <p class="text-xs text-muted-foreground">{{ t('admin.resellerProfiles.actions.supplyMarkupHint') }}</p>
+          </div>
           <div class="grid gap-2">
             <Label>{{ t('admin.resellerProfiles.table.defaultMarkup') }}</Label>
             <Input v-model="editForm.defaultMarkup" inputmode="decimal" placeholder="0.00" />

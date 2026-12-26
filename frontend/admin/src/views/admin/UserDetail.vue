@@ -519,6 +519,7 @@ watch(
           <div class="text-xs text-muted-foreground">{{ t('admin.userDetail.fields.email') }}</div>
           <div class="flex flex-wrap items-center gap-2 text-sm text-foreground">
             <span class="break-all">{{ user?.email || '-' }}</span>
+            <span v-if="user?.site_reseller_id" class="text-xs text-muted-foreground">{{ t('admin.users.siteLabel', { id: user.site_reseller_id }) }}</span>
             <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs" :class="emailVerificationClass">
               <component :is="emailVerificationIcon" class="h-3.5 w-3.5" />
               {{ emailVerificationLabel }}

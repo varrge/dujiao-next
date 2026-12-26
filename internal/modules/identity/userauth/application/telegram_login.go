@@ -94,6 +94,7 @@ func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerifi
 			return nil, err
 		}
 		identity = &externalidentitydomain.Identity{
+			SiteResellerID: s.siteResellerID,
 			UserID:         user.ID,
 			Provider:       verified.Provider,
 			ProviderUserID: verified.ProviderUserID,
@@ -104,7 +105,7 @@ func (s *Service) loginVerifiedTelegram(verified *telegramauthapp.IdentityVerifi
 			UpdatedAt:      time.Now(),
 		}
 		if err := s.userOAuthIdentityRepo.Create(identity); err != nil {
-			existing, getErr := s.userOAuthIdentityRepo.GetByProviderUserID(verified.Provider, verified.ProviderUserID)
+			existing, getErr := s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, verified.Provider, verified.ProviderUserID)
 			if getErr != nil {
 				return nil, err
 			}

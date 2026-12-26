@@ -685,6 +685,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			if err := resellerRepo.CreateOrderSnapshot(pricingCtx.BuildSnapshot(order.ID, now)); err != nil {
 				return err
 			}
+			if err := resellerRepo.CreateOrderShares(pricingCtx.BuildShares(order.ID, now)); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

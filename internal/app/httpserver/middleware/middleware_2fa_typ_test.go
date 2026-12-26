@@ -177,8 +177,13 @@ func TestUserJWTMiddlewareRejectsCustomTypValue(t *testing.T) {
 
 // 令牌只在签发时所在的站点有效：分销站签发的令牌不能拿到主站或其他分销站用，反之亦然。
 func TestUserJWTMiddlewareBindsTokenToTenant(t *testing.T) {
-	repo, user := setupUserMiddlewareTestRepo(t)
+	repo, mainUser := setupUserMiddlewareTestRepo(t)
+	siteUser := &userdomain.User{SiteResellerID: 7, Email: mainUser.Email, PasswordHash: "x", Status: "active"}
+	if err := repo.Create(siteUser); err != nil {
+		t.Fatalf("same email must be able to register on a reseller site: %v", err)
+	}
 	gin.SetMode(gin.TestMode)
+	user := siteUser
 	run := func(tokenRID uint, tenantRID *uint) int {
 		claims := userauthapp.UserJWTClaims{
 			UserID: user.ID, Email: user.Email, TokenVersion: user.TokenVersion,
@@ -217,5 +222,14 @@ func TestUserJWTMiddlewareBindsTokenToTenant(t *testing.T) {
 	}
 	if got := run(7, &reseller); got != 200 {
 		t.Fatalf("reseller token on its own site must pass, got %d", got)
+	}
+
+	user = mainUser
+	if got := run(0, nil); got != 200 {
+		t.Fatalf("main token on main site must pass, got %d", got)
+	}
+	// 账号独立之前，主站账号可以在分销站登录并拿到 rid=7 的令牌，升级后必须失效。
+	if got := run(7, &reseller); got != 401 {
+		t.Fatalf("main account must not be usable on a reseller site, got %d", got)
 	}
 }

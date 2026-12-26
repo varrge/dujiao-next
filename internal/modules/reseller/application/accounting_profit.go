@@ -44,31 +44,122 @@ func (s *AccountingLedgerService) PostOrderProfit(store resellercontract.Account
 	if order.ResellerID == nil || *order.ResellerID == 0 {
 		return nil
 	}
-	snapshot, err := store.GetOrderSnapshotByOrderID(order.ID)
+	earnings, _, err := loadOrderEarnings(store, order.ID, order.OrderNo)
 	if err != nil {
 		return err
 	}
-	if snapshot == nil {
-		logger.Warnw("reseller_accounting_missing_snapshot_skip", "order_id", order.ID, "order_no", order.OrderNo)
+	for i := range earnings {
+		if err := s.postEarning(store, order, payment, &earnings[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// orderEarning 是一个代理在一笔订单里的差价。
+// 售卖方（快照）和各级上级（分账记录）共用同一套入账与退款规则。
+type orderEarning struct {
+	resellerID   uint
+	currency     string
+	profit       decimal.Decimal
+	blockReason  string
+	keySuffix    string
+	pricingItems []interface{}
+	metadata     jsonmap.JSON
+}
+
+func (e *orderEarning) payable() bool {
+	return e.blockReason == "" && e.profit.GreaterThan(decimal.Zero)
+}
+
+// childProfit 汇总某个子订单对应订单行的差价。
+func (e *orderEarning) childProfit(childOrderID uint) decimal.Decimal {
+	total := decimal.Zero
+	for _, raw := range e.pricingItems {
+		item, ok := raw.(map[string]interface{})
+		if ok && uintFromOrderSnapshotValue(item["child_order_id"]) == childOrderID {
+			total = total.Add(decimalFromSnapshotValue(item["profit_amount"]))
+		}
+	}
+	return total.Round(2)
+}
+
+// loadOrderEarnings 读取订单的全部差价，由售卖方到最上级；没有快照的订单返回空。
+func loadOrderEarnings(store resellercontract.AccountingLedgerStore, orderID uint, orderNo string) ([]orderEarning, *resellerdomain.OrderSnapshot, error) {
+	snapshot, err := store.GetOrderSnapshotByOrderID(orderID)
+	if err != nil || snapshot == nil {
+		if err == nil {
+			logger.Warnw("reseller_accounting_missing_snapshot_skip", "order_id", orderID, "order_no", orderNo)
+		}
+		return nil, nil, err
+	}
+	shares, err := store.ListOrderSharesByOrderID(orderID)
+	if err != nil {
+		return nil, nil, err
+	}
+	seller := orderEarning{
+		resellerID:  snapshot.ResellerID,
+		currency:    snapshot.Currency,
+		profit:      snapshot.ProfitAmount.Decimal.Round(2),
+		blockReason: snapshot.ProfitBlockReason,
+		metadata: jsonmap.JSON{
+			"reseller_domain":     snapshot.Domain,
+			"snapshot_id":         snapshot.ID,
+			"profit_block_reason": snapshot.ProfitBlockReason,
+		},
+	}
+	if !snapshot.ProfitEligible && seller.blockReason == "" {
+		seller.blockReason = "ineligible"
+	}
+	if items, ok := snapshot.PricingSnapshotJSON["items"].([]interface{}); ok {
+		seller.pricingItems = items
+	}
+	earnings := make([]orderEarning, 0, len(shares)+1)
+	earnings = append(earnings, seller)
+	for _, share := range shares {
+		upline := orderEarning{
+			resellerID:  share.ResellerID,
+			currency:    share.Currency,
+			profit:      share.ProfitAmount.Decimal.Round(2),
+			blockReason: share.ProfitBlockReason,
+			keySuffix:   fmt.Sprintf(":%d", share.ResellerID),
+			metadata:    jsonmap.JSON{"share_id": share.ID, "downline_id": share.DownlineID},
+		}
+		if items, ok := share.ItemsJSON["items"].([]interface{}); ok {
+			upline.pricingItems = items
+		}
+		earnings = append(earnings, upline)
+	}
+	return earnings, snapshot, nil
+}
+
+func earningCurrency(earning *orderEarning, fallbacks ...string) (string, error) {
+	for _, currency := range append([]string{earning.currency}, fallbacks...) {
+		if currency = strings.TrimSpace(currency); currency != "" {
+			return currency, nil
+		}
+	}
+	return "", resellercontract.ErrLedgerInvalidSnapshot
+}
+
+func (s *AccountingLedgerService) postEarning(store resellercontract.AccountingLedgerStore, order *orderdomain.Order, payment *paymentdomain.Payment, earning *orderEarning) error {
+	if !earning.payable() {
 		return nil
 	}
-	if !snapshot.ProfitEligible {
-		return nil
-	}
-	profit := snapshot.ProfitAmount.Decimal.Round(2)
-	if profit.LessThanOrEqual(decimal.Zero) {
-		return nil
+	currency, err := earningCurrency(earning, order.Currency)
+	if err != nil {
+		return err
 	}
 	now := time.Now()
 	availableAt := now.AddDate(0, 0, s.confirmDays)
 	orderID := order.ID
 	metadata := jsonmap.JSON{
-		"order_no":            order.OrderNo,
-		"reseller_domain":     snapshot.Domain,
-		"wallet_paid_amount":  order.WalletPaidAmount.String(),
-		"online_paid_amount":  order.OnlinePaidAmount.String(),
-		"snapshot_id":         snapshot.ID,
-		"profit_block_reason": snapshot.ProfitBlockReason,
+		"order_no":           order.OrderNo,
+		"wallet_paid_amount": order.WalletPaidAmount.String(),
+		"online_paid_amount": order.OnlinePaidAmount.String(),
+	}
+	for key, value := range earning.metadata {
+		metadata[key] = value
 	}
 	if payment != nil {
 		metadata["payment_id"] = payment.ID
@@ -76,33 +167,27 @@ func (s *AccountingLedgerService) PostOrderProfit(store resellercontract.Account
 		metadata["payment_amount"] = payment.Amount.String()
 		metadata["payment_status"] = payment.Status
 	}
-	entry := &resellerdomain.LedgerEntry{
-		ResellerID:     snapshot.ResellerID,
+	created, err := store.CreateLedgerEntryIfNotExists(&resellerdomain.LedgerEntry{
+		ResellerID:     earning.resellerID,
 		OrderID:        &orderID,
 		Type:           resellerdomain.LedgerTypeOrderProfit,
-		Amount:         money.FromDecimal(profit),
-		Currency:       strings.TrimSpace(snapshot.Currency),
-		IdempotencyKey: fmt.Sprintf("order_profit:%d", order.ID),
+		Amount:         money.FromDecimal(earning.profit),
+		Currency:       currency,
+		IdempotencyKey: orderProfitKey(order.ID, earning),
 		MetadataJSON:   metadata,
 		Status:         resellerdomain.LedgerStatusPendingConfirm,
 		AvailableAt:    &availableAt,
 		CreatedAt:      now,
 		UpdatedAt:      now,
-	}
-	if entry.Currency == "" {
-		entry.Currency = strings.TrimSpace(order.Currency)
-	}
-	if entry.Currency == "" {
-		return resellercontract.ErrLedgerInvalidSnapshot
-	}
-	created, err := store.CreateLedgerEntryIfNotExists(entry)
-	if err != nil {
+	})
+	if err != nil || !created {
 		return err
 	}
-	if !created {
-		return nil
-	}
-	return RefreshBalanceAccount(store, snapshot.ResellerID, entry.Currency, now)
+	return RefreshBalanceAccount(store, earning.resellerID, currency, now)
+}
+
+func orderProfitKey(orderID uint, earning *orderEarning) string {
+	return fmt.Sprintf("order_profit:%d%s", orderID, earning.keySuffix)
 }
 
 // PostOrderProfitForOrder 在订单状态流转事务中入账分销利润。

@@ -180,6 +180,7 @@ type AccountingLedgerStore interface {
 	CreateLedgerEntryIfNotExists(entry *resellerdomain.LedgerEntry) (bool, error)
 	ListDueLedgerScopes(now time.Time) ([]LedgerScope, error)
 	MarkDueLedgerEntriesAvailable(now time.Time) (int64, error)
-	SumLedgerAmountByOrderAndType(orderID uint, ledgerType string) (decimal.Decimal, error)
+	ListOrderSharesByOrderID(orderID uint) ([]resellerdomain.OrderShare, error)
+	SumLedgerAmountByOrderAndType(orderID, resellerID uint, ledgerType string) (decimal.Decimal, error)
 	GetLedgerEntryByIdempotencyKey(key string) (*resellerdomain.LedgerEntry, error)
 }

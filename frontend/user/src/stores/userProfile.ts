@@ -118,7 +118,7 @@ export const useUserProfileStore = defineStore('user-profile', () => {
 
     const loadMyProductPrices = async (force = false) => {
         const userId = Number(userAuthStore.user?.id || 0)
-        // 分销店铺的订单后端不使用专属价，前台也不展示，避免显示价低于实收
+        // 代理店铺的订单后端不使用专属价，前台也不展示，避免显示价低于实收
         if (!userAuthStore.isAuthenticated || userId <= 0 || useAppStore().isResellerTenant) {
             myProductPrices.value = []
             myProductPricesLoadedFor = 0
@@ -161,6 +161,8 @@ export const useUserProfileStore = defineStore('user-profile', () => {
     let memberLevelsInflight: Promise<void> | null = null
 
     const loadMemberLevels = async (force = false) => {
+        // 会员等级是主站的折扣体系，代理站没有这个接口
+        if (useAppStore().isResellerTenant) return
         if (!force && memberLevels.value.length > 0) return
         // 商品卡片会并发调用，避免一页发出几十个相同请求
         if (!force && memberLevelsInflight) return memberLevelsInflight

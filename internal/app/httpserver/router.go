@@ -262,7 +262,7 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 	}).Static("/", "./uploads")
 
 	// SEO 资源（动态生成）。
-	sitemaptransport.RegisterRoutes(r, sitemaptransport.NewHandler(c.SitemapService, sitemapbrand.New(c.SettingService)))
+	sitemaptransport.RegisterRoutes(r, sitemaptransport.NewHandler(c.SitemapService, sitemapbrand.New(c.SettingService), c.ResellerDomainResolver))
 
 	apiV1 := r.Group("/api/v1")
 	// 允许爬虫抓取公开接口用于渲染，但 JSON 响应本身不应进入搜索索引

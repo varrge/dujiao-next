@@ -107,7 +107,7 @@ func TestListTelegramUsers(t *testing.T) {
 		t.Fatalf("unexpected list by created range: total=%d items=%+v", total, items)
 	}
 
-	got, err := repo.GetByProviderUserID(" Telegram ", "10001")
+	got, err := repo.GetByProviderUserID(0, " Telegram ", "10001")
 	if err != nil {
 		t.Fatalf("get normalized provider identity failed: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestListTelegramUsers(t *testing.T) {
 	if err := repo.DeleteByID(identity1.ID); err != nil {
 		t.Fatalf("delete identity failed: %v", err)
 	}
-	deleted, err := repo.GetByProviderUserID("telegram", "10001")
+	deleted, err := repo.GetByProviderUserID(0, "telegram", "10001")
 	if err != nil {
 		t.Fatalf("get deleted identity failed: %v", err)
 	}

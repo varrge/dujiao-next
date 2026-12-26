@@ -1,6 +1,7 @@
 package userauthhttp
 
 import (
+	"context"
 	"errors"
 
 	"github.com/dujiao-next/internal/i18n"
@@ -39,7 +40,7 @@ func (e WeakPasswordError) Args() []interface{} { return e.args }
 // UserPasswordService 是密码重置/改密端点所需的最小端口。
 type UserPasswordService interface {
 	GetEmailVerificationEnabled(defaultValue bool) (bool, error)
-	ResetPassword(email, code, newPassword string) error
+	ResetPassword(ctx context.Context, email, code, newPassword string) error
 	ChangePassword(userID uint, oldPassword, newPassword string) error
 }
 
@@ -80,7 +81,7 @@ func (h *UserPasswordHandler) UserForgotPassword(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.ResetPassword(req.Email, req.Code, req.NewPassword); err != nil {
+	if err := h.service.ResetPassword(c.Request.Context(), req.Email, req.Code, req.NewPassword); err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidEmail):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)

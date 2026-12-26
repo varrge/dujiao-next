@@ -387,6 +387,13 @@ func UserJWTAuthMiddleware(secretKey string, userRepo usercontract.Store) gin.Ha
 		}
 
 		if cached, hit, cacheErr := cache.GetUserAuthState(c.Request.Context(), claims.UserID); cacheErr == nil && hit && cached != nil {
+			// 账号只属于一个站点，历史上在其他站点签发的令牌也不再有效
+			if cached.SiteResellerID != claims.ResellerID {
+				msg := i18n.T(i18n.ResolveLocale(c), "error.token_invalid")
+				response.Unauthorized(c, msg)
+				c.Abort()
+				return
+			}
 			if !isActiveUserStatus(cached.Status) {
 				msg := i18n.T(i18n.ResolveLocale(c), "error.user_disabled")
 				response.Unauthorized(c, msg)
@@ -406,7 +413,7 @@ func UserJWTAuthMiddleware(secretKey string, userRepo usercontract.Store) gin.Ha
 		}
 
 		user, err := userRepo.GetByID(claims.UserID)
-		if err != nil || user == nil {
+		if err != nil || user == nil || user.SiteResellerID != claims.ResellerID {
 			msg := i18n.T(i18n.ResolveLocale(c), "error.token_invalid")
 			response.Unauthorized(c, msg)
 			c.Abort()

@@ -2,7 +2,9 @@ package integrationtest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
@@ -202,12 +204,58 @@ func TestResellerSiteConfigServiceApplyPublicConfigOverlay(t *testing.T) {
 	if _, exists := out["announcement"]; exists {
 		t.Fatalf("disabled reseller announcement should remove the field, got %+v", out["announcement"])
 	}
-	if nav := resellerSiteConfigTestMap(out["nav_config"]); nav["builtin"] == nil {
-		t.Fatalf("saved reseller config should intentionally own nav defaults, got %+v", nav)
+	if builtin := resellerSiteConfigTestMap(resellerSiteConfigTestMap(out["nav_config"])["builtin"]); builtin["blog"] != false || builtin["notice"] != false || builtin["about"] != false {
+		t.Fatalf("pages holding main-site content must stay hidden, got %+v", builtin)
 	}
 	tenantPayload := out["tenant"].(map[string]interface{})
 	if tenantPayload["mode"] != "reseller" || tenantPayload["host"] != "shop.example.test" {
 		t.Fatalf("unexpected tenant payload: %+v", tenantPayload)
+	}
+}
+
+// 代理还没配置站点时，也不能露出任何主站身份。
+func TestResellerSiteConfigServiceOverlayHidesMainSiteWithoutSavedConfig(t *testing.T) {
+	db := openResellerManagementServiceTestDB(t)
+	user := seedResellerManagementUser(t, db, "site-config-empty@example.test")
+	profile := resellerdomain.Profile{UserID: user.ID, Status: resellerdomain.ProfileStatusActive}
+	if err := db.Create(&profile).Error; err != nil {
+		t.Fatalf("create profile failed: %v", err)
+	}
+	const secret = "MAIN-SITE"
+	text := map[string]interface{}{"zh-CN": secret}
+	base := map[string]interface{}{
+		"currency":         "CNY",
+		"payment_channels": []interface{}{map[string]interface{}{"id": 1}},
+		"brand":            map[string]interface{}{"site_name": secret, "site_logo": secret, "site_icon": secret, "site_url": secret, "site_description": text},
+		"contact":          map[string]interface{}{"telegram": secret, "email": secret},
+		"seo":              map[string]interface{}{"title": text},
+		"about":            map[string]interface{}{"introduction": text},
+		"legal":            map[string]interface{}{"terms": text},
+		"announcement":     map[string]interface{}{"content": text},
+		"footer_links":     []interface{}{map[string]interface{}{"name": secret}},
+		"nav_config":       map[string]interface{}{"custom_items": []interface{}{map[string]interface{}{"url": secret}}},
+		"scripts":          []interface{}{map[string]interface{}{"code": secret}},
+		"telegram_auth":    map[string]interface{}{"enabled": true, "bot_username": secret},
+		"google_auth":      map[string]interface{}{"enabled": true, "client_id": secret},
+		"affiliate":        map[string]interface{}{"enabled": true, "note": secret},
+	}
+	out, err := NewResellerSiteConfigService(resellergormstore.New(db)).ApplyPublicConfigOverlay(
+		context.Background(), ResellerTenantContext("shop.example.test", profile.ID, user.ID, "shop.example.test"), base)
+	if err != nil {
+		t.Fatalf("apply overlay failed: %v", err)
+	}
+	body, err := json.Marshal(out)
+	if err != nil {
+		t.Fatalf("marshal overlay failed: %v", err)
+	}
+	if strings.Contains(string(body), secret) {
+		t.Fatalf("main-site identity leaked: %s", body)
+	}
+	if brand := resellerSiteConfigTestMap(out["brand"]); brand["site_name"] != "shop.example.test" {
+		t.Fatalf("unnamed shop must fall back to its own host, got %+v", brand)
+	}
+	if out["currency"] != "CNY" || out["payment_channels"] == nil {
+		t.Fatalf("functional settings must be kept, got %+v", out)
 	}
 }
 

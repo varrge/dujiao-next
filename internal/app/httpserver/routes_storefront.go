@@ -81,7 +81,9 @@ func registerStorefrontRoutes(
 		contenttransport.RegisterPublicRoutes(public, publicContentHandler)
 		captchatransport.RegisterPublicRoutes(public, captchatransport.NewPublicHandler(c.CaptchaService))
 		affiliatetransport.RegisterPublicRoutes(public, affiliateHandler)
-		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
+		// 会员等级是主站的折扣体系，代理站不适用也不展示。
+		memberLevels := public.Group("", middleware.RequireMainTenant("error.forbidden"))
+		memberleveltransport.RegisterPublicRoutes(memberLevels, publicMemberLevelHandler)
 	}
 
 	// 游客接口
@@ -161,7 +163,6 @@ func registerStorefrontRoutes(
 		affiliatetransport.RegisterUserRoutes(affiliateUser, affiliateHandler)
 
 		resellerConsole := user.Group("/reseller")
-		resellerConsole.Use(middleware.RequireMainTenantForResellerConsole())
 		{
 			resellertransport.RegisterUserConsoleRoutes(resellerConsole, userResellerHandler)
 			resellertransport.RegisterUserProductSettingRoutes(resellerConsole, userResellerProductSettingHandler)
@@ -169,8 +170,9 @@ func registerStorefrontRoutes(
 			resellertransport.RegisterUserOrderRoutes(resellerConsole, userResellerOrderHandler)
 		}
 
-		// API 对接权限（用户中心）
-		apicredentialtransport.RegisterUserRoutes(user, userApiCredentialHandler)
+		// API 对接权限（用户中心）；对接接口按主站价供货，代理店铺不提供。
+		apiCredentialUser := user.Group("", middleware.RequireMainTenant("error.forbidden"))
+		apicredentialtransport.RegisterUserRoutes(apiCredentialUser, userApiCredentialHandler)
 	}
 }
 

@@ -17,7 +17,7 @@
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{{ t('resellerConsole.orders.statusAll') }}</SelectItem>
-            <SelectItem v-for="status in statusOptions" :key="status" :value="status">{{ statusLabel(status) }}</SelectItem>
+            <SelectItem v-for="status in RESELLER_ORDER_FILTER_STATUSES" :key="status" :value="status">{{ statusLabel(status) }}</SelectItem>
           </SelectContent>
         </Select>
         <div class="flex flex-col gap-1">
@@ -152,39 +152,21 @@ import ResellerMetricCard from '../../components/reseller-console/ResellerMetric
 import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
 import ResellerRecordCard from '../../components/reseller-console/ResellerRecordCard.vue'
 import ResellerSectionHeader from '../../components/reseller-console/ResellerSectionHeader.vue'
-import ResellerStatusBadge, { type ResellerBadgeTone } from '../../components/reseller-console/ResellerStatusBadge.vue'
+import ResellerStatusBadge from '../../components/reseller-console/ResellerStatusBadge.vue'
+import { useResellerOrderLabels } from '../../composables/reseller/useResellerOrderLabels'
 import { useResellerOrders } from '../../composables/reseller/useResellerOrders'
-import {
-  formatResellerConsoleAmount,
-  formatResellerConsoleDate,
-  resellerOrderStatusTone,
-  resellerProfitStatusKey,
-} from '../../utils/resellerConsole'
+import { RESELLER_ORDER_FILTER_STATUSES } from '../../constants/reseller'
+import { formatResellerConsoleAmount, formatResellerConsoleDate } from '../../utils/resellerConsole'
 
-const { t, te } = useI18n()
+const { t } = useI18n()
+const { statusLabel, statusTone, profitLabel, profitTone } = useResellerOrderLabels()
 const router = useRouter()
 const { loading, error, rows, stats, pagination, load, loadStats } = useResellerOrders()
 const filters = reactive({ order_no: '', status: 'all', created_from: '', created_to: '' })
 
-const statusOptions = ['pending_payment', 'paid', 'completed', 'partially_refunded', 'refunded', 'canceled']
-
 const hasActiveFilter = computed(() =>
   Boolean(filters.order_no || (filters.status && filters.status !== 'all') || filters.created_from || filters.created_to),
 )
-
-const statusLabel = (status?: string) => {
-  if (!status) return '-'
-  const key = `resellerConsole.orders.statusMap.${status}`
-  return te(key) ? t(key) : status
-}
-const statusTone = (status?: string) => resellerOrderStatusTone(status) as ResellerBadgeTone
-
-const profitLabel = (status?: string) => t(`resellerConsole.orders.profit.${resellerProfitStatusKey(status)}`)
-const profitTone = (status?: string): ResellerBadgeTone => {
-  if (status === 'credited') return 'success'
-  if (status === 'pending') return 'warning'
-  return 'neutral'
-}
 
 const currentParams = () => ({
   order_no: filters.order_no || undefined,

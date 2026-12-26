@@ -102,6 +102,7 @@ func newOrderResellerSnapshotFixture(t *testing.T) orderResellerSnapshotFixture 
 		&resellerdomain.ProductSetting{},
 		&resellerdomain.RelatedAccount{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 	); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}
@@ -645,4 +646,266 @@ func TestOrderServiceTenantScopedGuestQueries(t *testing.T) {
 	if total != 1 || len(orders) != 1 || orders[0].ID != resellerOrder.ID {
 		t.Fatalf("expected only reseller guest order, total=%d orders=%+v", total, orders)
 	}
+}
+
+// agentChainFixture 在原有代理（上级价 110）下面再接两级：中级拿货 132，末级拿货 145.20、零售 159.72。
+type agentChainFixture struct {
+	orderResellerSnapshotFixture
+	top, middle, seller resellerdomain.Profile
+	ledger              *resellermodule.AccountingLedgerService
+}
+
+func newAgentChainFixture(t *testing.T) agentChainFixture {
+	t.Helper()
+	f := newOrderResellerSnapshotFixture(t)
+	if err := f.db.AutoMigrate(&resellerdomain.LedgerEntry{}, &resellerdomain.BalanceAccount{}, &resellerdomain.Domain{}); err != nil {
+		t.Fatalf("migrate ledger failed: %v", err)
+	}
+	if err := f.db.Where("reseller_id = ?", f.profile.ID).Delete(&resellerdomain.ProductSetting{}).Error; err != nil {
+		t.Fatalf("clear settings failed: %v", err)
+	}
+	if err := f.db.Model(&f.profile).Update("supply_markup_percent", money.FromDecimal(decimal.NewFromInt(10))).Error; err != nil {
+		t.Fatalf("set supply markup failed: %v", err)
+	}
+	chain := agentChainFixture{orderResellerSnapshotFixture: f, top: f.profile, ledger: resellermodule.NewAccountingLedgerService(f.resellerRepo, 0)}
+	chain.middle = chain.addAgent(t, chain.top, "middle@example.com", 20)
+	chain.seller = chain.addAgent(t, chain.middle, "seller@example.com", 10)
+	chain.tenant = resellercontract.ResellerTenantContext("seller.example.test", chain.seller.ID, chain.seller.UserID, "seller.example.test")
+	return chain
+}
+
+func (f agentChainFixture) addAgent(t *testing.T, parent resellerdomain.Profile, email string, supplyMarkup int64) resellerdomain.Profile {
+	t.Helper()
+	owner := userdomain.User{SiteResellerID: parent.ID, Email: email, PasswordHash: "hash"}
+	if err := f.db.Create(&owner).Error; err != nil {
+		t.Fatalf("create agent owner failed: %v", err)
+	}
+	profile := resellerdomain.Profile{
+		UserID:               owner.ID,
+		ParentID:             &parent.ID,
+		Status:               resellerdomain.ProfileStatusActive,
+		SupplyMarkupPercent:  money.FromDecimal(decimal.NewFromInt(supplyMarkup)),
+		DefaultMarkupPercent: money.FromDecimal(decimal.NewFromInt(10)),
+	}
+	if err := f.db.Create(&profile).Error; err != nil {
+		t.Fatalf("create agent failed: %v", err)
+	}
+	return profile
+}
+
+func (f agentChainFixture) settle(t *testing.T, order *orderdomain.Order) {
+	t.Helper()
+	if err := f.db.Transaction(func(tx *gorm.DB) error {
+		return f.ledger.PostOrderProfitForOrder(f.resellerRepo.BindTx(tx), order)
+	}); err != nil {
+		t.Fatalf("post profit failed: %v", err)
+	}
+}
+
+func (f agentChainFixture) refund(t *testing.T, id uint, order *orderdomain.Order, amount, before string) {
+	t.Helper()
+	record := &orderdomain.OrderRefundRecord{ID: id, OrderID: order.ID, Amount: money.FromDecimal(decimal.RequireFromString(amount)), Currency: order.Currency}
+	if err := f.db.Transaction(func(tx *gorm.DB) error {
+		return f.ledger.HandleRefundDeduct(f.resellerRepo.BindTx(tx), order, record, decimal.RequireFromString(before))
+	}); err != nil {
+		t.Fatalf("refund failed: %v", err)
+	}
+}
+
+func (f agentChainFixture) assertBalances(t *testing.T, step, seller, middle, top string) {
+	t.Helper()
+	for _, want := range []struct {
+		name   string
+		id     uint
+		amount string
+	}{{"seller", f.seller.ID, seller}, {"middle", f.middle.ID, middle}, {"top", f.top.ID, top}} {
+		var entries []resellerdomain.LedgerEntry
+		if err := f.db.Where("reseller_id = ?", want.id).Find(&entries).Error; err != nil {
+			t.Fatalf("list ledger failed: %v", err)
+		}
+		total := decimal.Zero
+		for _, entry := range entries {
+			total = total.Add(entry.Amount.Decimal)
+		}
+		if total.StringFixed(2) != want.amount {
+			t.Fatalf("%s: %s net income want %s got %s", step, want.name, want.amount, total.StringFixed(2))
+		}
+	}
+}
+
+func (f agentChainFixture) assertWorkbench(t *testing.T, agent resellerdomain.Profile, orders int64, revenue, commission string) {
+	t.Helper()
+	workbench, err := resellermodule.NewOrderQueryService(f.resellerRepo).GetUserWorkbench(agent.UserID, time.Now())
+	if err != nil {
+		t.Fatalf("workbench failed: %v", err)
+	}
+	for name, totals := range map[string][]resellercontract.WorkbenchTotals{"today": workbench.Today, "total": workbench.Total} {
+		if len(totals) != 1 || totals[0].Orders != orders || totals[0].Revenue.StringFixed(2) != revenue || totals[0].Commission.StringFixed(2) != commission {
+			t.Fatalf("%s totals want orders=%d revenue=%s commission=%s, got %+v", name, orders, revenue, commission, totals)
+		}
+	}
+}
+
+// 每一级只看到直属下级带来的收益；零售价、买家、更下级和更上级都不能出现。
+func (f agentChainFixture) assertDownlineViews(t *testing.T, order *orderdomain.Order) {
+	t.Helper()
+	paidAt := time.Now()
+	if err := f.db.Model(&orderdomain.Order{}).Where("id = ?", order.ID).Updates(map[string]interface{}{"paid_at": paidAt, "status": constants.OrderStatusPaid}).Error; err != nil {
+		t.Fatalf("mark order paid failed: %v", err)
+	}
+	queries := resellermodule.NewOrderQueryService(f.resellerRepo)
+	for _, want := range []struct {
+		viewer, downline     resellerdomain.Profile
+		label                string
+		cost, supply, profit string
+		forbidden            []string
+	}{
+		{f.middle, f.seller, "seller@example.com", "171.60", "188.76", "17.16", []string{"207.63", "143.00", f.buyer.Email, f.owner.Email}},
+		{f.top, f.middle, "middle@example.com", "143.00", "171.60", "28.60", []string{"207.63", "188.76", "seller@example.com", "seller.example.test", f.buyer.Email}},
+	} {
+		rows, total, err := queries.ListUserDownlineOrders(want.viewer.UserID, 0, resellercontract.OrderListInput{Page: 1, PageSize: 20})
+		if err != nil || total != 1 || len(rows) != 1 {
+			t.Fatalf("expected one downline order, got total=%d rows=%+v err=%v", total, rows, err)
+		}
+		row := rows[0]
+		if row.OrderNo != order.OrderNo || row.DownlineID != want.downline.ID || row.DownlineLabel != want.label || len(row.Items) != 2 ||
+			row.CostAmount.String() != want.cost || row.SupplyAmount.String() != want.supply || row.ProfitAmount.String() != want.profit {
+			t.Fatalf("unexpected downline order: %+v", row)
+		}
+		body, err := json.Marshal(row)
+		if err != nil {
+			t.Fatalf("marshal downline order failed: %v", err)
+		}
+		for _, forbidden := range want.forbidden {
+			if strings.Contains(string(body), forbidden) {
+				t.Fatalf("downline order leaked %q: %s", forbidden, body)
+			}
+		}
+	}
+	if _, total, err := queries.ListUserDownlineOrders(f.seller.UserID, 0, resellercontract.OrderListInput{Page: 1, PageSize: 20}); err != nil || total != 0 {
+		t.Fatalf("seller has no downline orders, got total=%d err=%v", total, err)
+	}
+	if _, total, err := queries.ListUserOrders(f.top.UserID, resellercontract.OrderListInput{Page: 1, PageSize: 20}); err != nil || total != 0 {
+		t.Fatalf("orders of a downline must not appear as own orders, got total=%d err=%v", total, err)
+	}
+	f.assertWorkbench(t, f.seller, 1, "207.63", "18.87")
+	f.assertWorkbench(t, f.top, 0, "0.00", "28.60")
+}
+
+func TestCreateOrderAgentChainSettlesAndRefundsEveryLevel(t *testing.T) {
+	f := newAgentChainFixture(t)
+	second, secondSKU := f.addResellerSnapshotProduct(t, "agent-chain-second", decimal.NewFromInt(10), decimal.NewFromInt(5), decimal.NewFromInt(-1))
+	input := f.createInput(0)
+	input.UserID = f.buyer.ID
+	input.Items = append(input.Items, CreateOrderItem{ProductID: second.ID, SKUID: secondSKU.ID, Quantity: 3})
+	order, err := f.svc.CreateOrder(input)
+	if err != nil {
+		t.Fatalf("CreateOrder failed: %v", err)
+	}
+	// 商品一：100 → 110 → 132 → 145.20 → 159.72；商品二单价：10 → 11 → 13.20 → 14.52 → 15.97，买 3 件。
+	if order.TotalAmount.String() != "207.63" {
+		t.Fatalf("unexpected retail total %s", order.TotalAmount.String())
+	}
+	var snapshot resellerdomain.OrderSnapshot
+	if err := f.db.Where("order_id = ?", order.ID).First(&snapshot).Error; err != nil {
+		t.Fatalf("load snapshot failed: %v", err)
+	}
+	if snapshot.ResellerID != f.seller.ID || snapshot.BaseAmount.String() != "188.76" || snapshot.ProfitAmount.String() != "18.87" {
+		t.Fatalf("seller snapshot must use its own supply price: %+v", snapshot)
+	}
+	var shares []resellerdomain.OrderShare
+	if err := f.db.Where("order_id = ?", order.ID).Order("reseller_id DESC").Find(&shares).Error; err != nil {
+		t.Fatalf("load shares failed: %v", err)
+	}
+	if len(shares) != 2 {
+		t.Fatalf("expected one share per upline, got %+v", shares)
+	}
+	for i, want := range []struct {
+		reseller, downline   uint
+		cost, supply, profit string
+	}{
+		{f.middle.ID, f.seller.ID, "171.60", "188.76", "17.16"},
+		{f.top.ID, f.middle.ID, "143.00", "171.60", "28.60"},
+	} {
+		got := shares[i]
+		if got.ResellerID != want.reseller || got.DownlineID != want.downline || got.CostAmount.String() != want.cost ||
+			got.SupplyAmount.String() != want.supply || got.ProfitAmount.String() != want.profit {
+			t.Fatalf("share %d mismatch: %+v", i, got)
+		}
+	}
+
+	f.settle(t, order)
+	f.settle(t, order)
+	f.assertBalances(t, "paid", "18.87", "17.16", "28.60")
+
+	f.assertDownlineViews(t, order)
+
+	// 只退商品二的子订单：分两次部分退款，合计刚好扣回该商品的差价。
+	var child orderdomain.Order
+	for _, candidate := range order.Children {
+		if len(candidate.Items) == 1 && candidate.Items[0].ProductID == second.ID {
+			child = candidate
+		}
+	}
+	if child.ID == 0 || child.TotalAmount.String() != "47.91" {
+		t.Fatalf("second child order not found: %+v", order.Children)
+	}
+	f.refund(t, 1, &child, "10.00", "0")
+	f.refund(t, 1, &child, "10.00", "0")
+	f.refund(t, 2, &child, "37.91", "10.00")
+	f.assertBalances(t, "child refunded", "14.52", "13.20", "22.00")
+	if err := f.db.Model(&orderdomain.Order{}).Where("id = ?", order.ID).Update("refunded_amount", money.FromDecimal(decimal.RequireFromString("47.91"))).Error; err != nil {
+		t.Fatalf("store refunded amount failed: %v", err)
+	}
+	f.assertWorkbench(t, f.seller, 1, "159.72", "14.52")
+	f.assertWorkbench(t, f.middle, 0, "0.00", "13.20")
+
+	// 再把整单退完，每一级都归零。
+	f.refund(t, 3, order, "159.72", "47.91")
+	f.assertBalances(t, "fully refunded", "0.00", "0.00", "0.00")
+}
+
+func TestCreateOrderAgentChainRequiresActiveUplines(t *testing.T) {
+	f := newAgentChainFixture(t)
+	for _, status := range []string{resellerdomain.ProfileStatusDisabled, resellerdomain.ProfileStatusActive} {
+		if err := f.db.Model(&resellerdomain.Profile{}).Where("id = ?", f.top.ID).Update("status", status).Error; err != nil {
+			t.Fatalf("update upline status failed: %v", err)
+		}
+		_, err := f.svc.CreateOrder(f.createInput(f.buyer.ID))
+		if status == resellerdomain.ProfileStatusActive {
+			if err != nil {
+				t.Fatalf("order must work once every upline is active: %v", err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrResellerProductNotListed) {
+			t.Fatalf("stopped upline must stop the whole line, got %v", err)
+		}
+	}
+
+	hidden := resellerdomain.ProductSetting{ResellerID: f.top.ID, ProductID: f.product.ID, IsListed: true, PricingMode: resellerdomain.PricingModeInherit}
+	if err := f.db.Create(&hidden).Error; err != nil {
+		t.Fatalf("create upline setting failed: %v", err)
+	}
+	if err := f.db.Model(&hidden).Update("is_listed", false).Error; err != nil {
+		t.Fatalf("hide product failed: %v", err)
+	}
+	if _, err := f.svc.CreateOrder(f.createInput(f.buyer.ID)); !errors.Is(err, ErrResellerProductNotListed) {
+		t.Fatalf("product hidden by an upline must not be sellable, got %v", err)
+	}
+}
+
+// 上级到下级的店里自己下单时，只有上级自己那份不结算，下级照常结算。
+func TestCreateOrderAgentChainBlocksUplineSelfDealing(t *testing.T) {
+	f := newAgentChainFixture(t)
+	buyer := userdomain.User{SiteResellerID: f.seller.ID, Email: "middle@example.com", PasswordHash: "hash"}
+	if err := f.db.Create(&buyer).Error; err != nil {
+		t.Fatalf("create buyer failed: %v", err)
+	}
+	order, err := f.svc.CreateOrder(f.createInput(buyer.ID))
+	if err != nil {
+		t.Fatalf("CreateOrder failed: %v", err)
+	}
+	f.settle(t, order)
+	f.assertBalances(t, "upline bought", "14.52", "0.00", "22.00")
 }

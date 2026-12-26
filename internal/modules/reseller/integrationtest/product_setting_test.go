@@ -284,3 +284,49 @@ func TestResellerProductSettingServiceRequiresActiveProfile(t *testing.T) {
 		t.Fatalf("expected inactive profile, got %v product=%d", err, product.ID)
 	}
 }
+
+// 下级在商品管理里看到的拿货价必须是上级给的价，不能露出主站价；上级下架的规格也不出现。
+func TestResellerProductSettingServiceUsesUplineSupplyPrice(t *testing.T) {
+	db := openResellerProductSettingServiceTestDB(t)
+	_, upline, product, skus := seedResellerProductSettingServiceData(t, db)
+	if err := db.Model(&upline).Update("supply_markup_percent", money.FromDecimal(decimal.NewFromInt(10))).Error; err != nil {
+		t.Fatalf("set upline supply markup failed: %v", err)
+	}
+	user := userdomain.User{SiteResellerID: upline.ID, Email: fmt.Sprintf("downline-%d@example.test", uniqueResellerTestSeq()), PasswordHash: "hash"}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatalf("create downline user failed: %v", err)
+	}
+	downline := resellerdomain.Profile{UserID: user.ID, ParentID: &upline.ID, Status: resellerdomain.ProfileStatusActive, SupplyMarkupPercent: money.FromDecimal(decimal.NewFromInt(20))}
+	if err := db.Create(&downline).Error; err != nil {
+		t.Fatalf("create downline failed: %v", err)
+	}
+	hidden := resellerdomain.ProductSetting{ResellerID: upline.ID, ProductID: product.ID, SKUID: skus[1].ID, PricingMode: resellerdomain.PricingModeInherit}
+	if err := db.Create(&hidden).Error; err != nil {
+		t.Fatalf("create upline setting failed: %v", err)
+	}
+	if err := db.Model(&hidden).Update("is_listed", false).Error; err != nil {
+		t.Fatalf("hide upline sku failed: %v", err)
+	}
+	svc := newResellerProductSettingServiceForTest(db)
+
+	// 100 → 110 → 132
+	detail, err := svc.GetUserProductSetting(user.ID, product.ID)
+	if err != nil {
+		t.Fatalf("load detail failed: %v", err)
+	}
+	if len(detail.Product.SKUs) != 1 || detail.Product.SKUs[0].ID != skus[0].ID || detail.Product.SKUs[0].PriceAmount.String() != "132.00" {
+		t.Fatalf("expected only the supplied sku at 132.00, got %+v", detail.Product.SKUs)
+	}
+	save := func(price string) error {
+		_, err := svc.SaveUserProductSettings(user.ID, product.ID, ResellerProductSettingSaveInput{Settings: []ResellerProductSettingInput{
+			{SKUID: skus[0].ID, IsListed: true, PricingMode: resellerdomain.PricingModeFixedPrice, FixedPriceAmount: decimal.RequireFromString(price)},
+		}})
+		return err
+	}
+	if err := save("120.00"); err != ErrResellerPriceBelowBase {
+		t.Fatalf("price below the supply price must be rejected even if above the main price, got %v", err)
+	}
+	if err := save("140.00"); err != nil {
+		t.Fatalf("save above the supply price failed: %v", err)
+	}
+}

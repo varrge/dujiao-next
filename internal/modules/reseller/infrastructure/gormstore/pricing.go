@@ -27,16 +27,31 @@ func (r *Store) ListProductSettingsForPricing(resellerID uint, productIDs []uint
 	return rows, nil
 }
 
-// ListHiddenProductIDs 返回分销前台列表应在查询层排除的商品 ID。
+// ListHiddenProductIDs 返回分销前台列表应在查询层排除的商品 ID，包含各级上级已下架的商品。
 func (r *Store) ListHiddenProductIDs(resellerID uint) ([]uint, error) {
 	if resellerID == 0 {
+		return []uint{}, nil
+	}
+	chain, err := r.GetProfileChain(resellerID)
+	if err != nil {
+		return nil, err
+	}
+	resellerIDs := chain.IDs()
+	if len(resellerIDs) == 0 {
+		resellerIDs = []uint{resellerID}
+	}
+	return r.listProductIDsHiddenBy(resellerIDs)
+}
+
+func (r *Store) listProductIDsHiddenBy(resellerIDs []uint) ([]uint, error) {
+	if len(resellerIDs) == 0 {
 		return []uint{}, nil
 	}
 
 	hidden := map[uint]struct{}{}
 	var productHidden []uint
 	if err := r.db.Model(&resellerdomain.ProductSetting{}).
-		Where("reseller_id = ? AND sku_id = 0 AND is_listed = ? AND deleted_at IS NULL", resellerID, false).
+		Where("reseller_id IN ? AND sku_id = 0 AND is_listed = ? AND deleted_at IS NULL", resellerIDs, false).
 		Pluck("product_id", &productHidden).Error; err != nil {
 		return nil, err
 	}
@@ -50,13 +65,13 @@ func (r *Store) ListHiddenProductIDs(resellerID uint) ([]uint, error) {
 	if err := r.db.Model(&productdomain.ProductSKU{}).
 		Select("product_skus.product_id").
 		Joins(
-			"JOIN reseller_product_settings rps ON rps.product_id = product_skus.product_id AND rps.sku_id = product_skus.id AND rps.reseller_id = ? AND rps.is_listed = ? AND rps.deleted_at IS NULL",
-			resellerID,
+			"JOIN reseller_product_settings rps ON rps.product_id = product_skus.product_id AND rps.sku_id = product_skus.id AND rps.reseller_id IN ? AND rps.is_listed = ? AND rps.deleted_at IS NULL",
+			resellerIDs,
 			false,
 		).
 		Where("product_skus.is_active = ? AND product_skus.deleted_at IS NULL", true).
 		Group("product_skus.product_id").
-		Having("COUNT(product_skus.id) = (SELECT COUNT(1) FROM product_skus ps2 WHERE ps2.product_id = product_skus.product_id AND ps2.is_active = ? AND ps2.deleted_at IS NULL)", true).
+		Having("COUNT(DISTINCT product_skus.id) = (SELECT COUNT(1) FROM product_skus ps2 WHERE ps2.product_id = product_skus.product_id AND ps2.is_active = ? AND ps2.deleted_at IS NULL)", true).
 		Pluck("product_skus.product_id", &skuHidden).Error; err != nil {
 		return nil, err
 	}

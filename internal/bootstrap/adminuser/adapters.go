@@ -49,8 +49,8 @@ func (a adminUserDirectoryAdapter) GetByID(id uint) (*userdomain.User, error) {
 	return a.users.GetByID(id)
 }
 
-func (a adminUserDirectoryAdapter) GetByEmail(email string) (*userdomain.User, error) {
-	return a.users.GetByEmail(email)
+func (a adminUserDirectoryAdapter) GetByEmail(siteResellerID uint, email string) (*userdomain.User, error) {
+	return a.users.GetByEmail(siteResellerID, email)
 }
 
 func (a adminUserDirectoryAdapter) Update(user *userdomain.User) error {

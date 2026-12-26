@@ -106,6 +106,9 @@ func AutoMigrate() error {
 	if err := ensureUserOAuthIdentityUserProviderUniqueIndex(); err != nil {
 		return err
 	}
+	if err := dropGlobalAccountUniqueIndexes(db); err != nil {
+		return err
+	}
 	if err := backfillPendingOrderRiskIPs(db); err != nil {
 		return err
 	}
@@ -150,6 +153,27 @@ func AutoMigrate() error {
 	}
 	if db.Migrator().HasColumn(&productdomain.Product{}, "price_currency") {
 		if err := db.Migrator().DropColumn(&productdomain.Product{}, "price_currency"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropGlobalAccountUniqueIndexes 删除“全平台邮箱/第三方账号唯一”的旧索引。
+// 账号改为按站点独立后，唯一性由含 site_reseller_id 的新索引保证。
+func dropGlobalAccountUniqueIndexes(db *gorm.DB) error {
+	migrator := db.Migrator()
+	for _, index := range []struct {
+		model interface{}
+		name  string
+	}{
+		{&userdomain.User{}, "idx_users_email"},
+		{&externalidentitydomain.Identity{}, "idx_provider_user"},
+	} {
+		if !migrator.HasIndex(index.model, index.name) {
+			continue
+		}
+		if err := migrator.DropIndex(index.model, index.name); err != nil {
 			return err
 		}
 	}

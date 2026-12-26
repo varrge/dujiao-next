@@ -75,7 +75,7 @@ func ApplyPricingRule(setting resellerdomain.ProductSetting, source string, base
 
 // ApplyMarkupPercent 按百分比加价。
 func ApplyMarkupPercent(baseUnit decimal.Decimal, percent decimal.Decimal) decimal.Decimal {
-	return baseUnit.Mul(decimal.NewFromInt(100).Add(percent)).Div(decimal.NewFromInt(100)).Round(2)
+	return resellercontract.AddPercent(baseUnit, percent)
 }
 
 // ValidateUnitAmount 校验分销单价不低于底价/成本价，且不超过最大加价比例。

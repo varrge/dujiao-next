@@ -1,4 +1,4 @@
-import type { ResellerManagementSnapshotData } from '../api'
+import type { ResellerManagementSnapshotData, ResellerWorkbenchTotalsData } from '../api'
 
 export type ResellerModuleKey =
   | 'apply'
@@ -7,6 +7,9 @@ export type ResellerModuleKey =
   | 'site'
   | 'products'
   | 'orders'
+  | 'downlines'
+  | 'downline-orders'
+  | 'members'
   | 'finance'
   | 'ledger'
   | 'withdraws'
@@ -30,6 +33,9 @@ const activeModules: ResellerModuleKey[] = [
   'site',
   'products',
   'orders',
+  'downlines',
+  'downline-orders',
+  'members',
   'finance',
   'ledger',
   'withdraws',
@@ -41,6 +47,9 @@ const pathModuleMap: Record<string, ResellerModuleKey> = {
   site: 'site',
   products: 'products',
   orders: 'orders',
+  downlines: 'downlines',
+  'downline-orders': 'downline-orders',
+  members: 'members',
   finance: 'finance',
   ledger: 'ledger',
   withdraws: 'withdraws',
@@ -108,6 +117,28 @@ export const formatResellerConsoleAmount = (amount?: string | number | null, cur
   return currency ? `${value} ${currency}` : value
 }
 
+/** 工作台金额按币种分别累计，多币种时并列显示，不做换算。 */
+export const formatResellerWorkbenchAmount = (
+  rows: ResellerWorkbenchTotalsData[] | undefined,
+  field: 'revenue' | 'commission',
+) => {
+  if (!rows?.length) return formatResellerConsoleAmount(0)
+  return rows.map((row) => formatResellerConsoleAmount(row[field], row.currency)).join(' / ')
+}
+
+export const sumResellerWorkbenchOrders = (rows: ResellerWorkbenchTotalsData[] | undefined) =>
+  (rows || []).reduce((sum, row) => sum + row.orders, 0)
+
+/** 邀请链接只用代理自己的店铺域名；未分配域名时不生成。 */
+export const buildResellerInviteLinks = (storeDomain?: string) => {
+  const domain = String(storeDomain || '').trim()
+  if (!domain) return null
+  return {
+    member: `https://${domain}/auth/register`,
+    agent: `https://${domain}/auth/register?redirect=/reseller/apply`,
+  }
+}
+
 export const resellerAmountSign = (amount?: string | number | null): 'positive' | 'negative' | 'zero' => {
   const num = typeof amount === 'number' ? amount : Number(amount)
   if (!Number.isFinite(num) || num === 0) return 'zero'
@@ -139,27 +170,6 @@ export const RESELLER_CHART_PALETTE = [
   '#14b8a6',
   '#ef4444',
 ]
-
-export const resellerOrderStatusColor = (status?: string): string => {
-  switch (status) {
-    case 'paid':
-      return '#10b981'
-    case 'completed':
-      return '#0ea5e9'
-    case 'delivered':
-      return '#14b8a6'
-    case 'pending_payment':
-      return '#f59e0b'
-    case 'partially_refunded':
-      return '#f97316'
-    case 'refunded':
-      return '#ef4444'
-    case 'canceled':
-      return '#94a3b8'
-    default:
-      return '#6366f1'
-  }
-}
 
 export const resellerCurrencyColor = (index: number): string =>
   RESELLER_CHART_PALETTE[index % RESELLER_CHART_PALETTE.length] ?? '#6366f1'

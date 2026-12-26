@@ -9,6 +9,7 @@ import (
 
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 
+	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
 	resellerapplication "github.com/dujiao-next/internal/modules/reseller/application"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
@@ -348,5 +349,143 @@ func TestResellerManagementDisablePrimaryDomainPromotesNextActiveVerifiedDomain(
 	}
 	if !loadedSecondary.IsPrimary {
 		t.Fatalf("expected active verified secondary domain to become primary: %+v", loadedSecondary)
+	}
+}
+
+func seedSiteUser(t *testing.T, db *gorm.DB, siteResellerID uint, email string) userdomain.User {
+	t.Helper()
+	user := userdomain.User{SiteResellerID: siteResellerID, Email: email, PasswordHash: "hash"}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatalf("create site user failed: %v", err)
+	}
+	return user
+}
+
+// 从主站往下开三层：每一层都在直接上级的站里申请，并由直接上级审核。
+func TestResellerManagementDownlinesAreRunByTheDirectUpline(t *testing.T) {
+	db := openResellerManagementServiceTestDB(t)
+	svc := newResellerManagementServiceForTest(db)
+	ctx := context.Background()
+
+	topUser := seedSiteUser(t, db, 0, "top@example.test")
+	top, err := svc.ApplyUserReseller(topUser.ID, ResellerApplyInput{Reason: "top"})
+	if err != nil || top.ParentID != nil {
+		t.Fatalf("main site applicant must have no upline: %+v, %v", top, err)
+	}
+
+	middleUser := seedSiteUser(t, db, top.ID, "middle@example.test")
+	if _, err := svc.ApplyUserReseller(middleUser.ID, ResellerApplyInput{}); !errors.Is(err, resellercontract.ErrProfileInactive) {
+		t.Fatalf("applying under an inactive upline must fail, got %v", err)
+	}
+	if _, err := svc.ApproveProfile(ctx, 1, top.ID, ResellerApproveInput{}); err != nil {
+		t.Fatalf("admin approve failed: %v", err)
+	}
+	middle, err := svc.ApplyUserReseller(middleUser.ID, ResellerApplyInput{Reason: "middle"})
+	if err != nil || middle.ParentID == nil || *middle.ParentID != top.ID {
+		t.Fatalf("applicant must be attached to the site owner: %+v, %v", middle, err)
+	}
+
+	if _, err := svc.ApproveUserDownline(ctx, topUser.ID, middle.ID, "-1"); !errors.Is(err, resellercontract.ErrDefaultMarkupInvalid) {
+		t.Fatalf("negative supply markup must be rejected, got %v", err)
+	}
+	approved, err := svc.ApproveUserDownline(ctx, topUser.ID, middle.ID, "20")
+	if err != nil {
+		t.Fatalf("upline approve failed: %v", err)
+	}
+	if approved.Profile.Status != resellerdomain.ProfileStatusActive || approved.Profile.SupplyMarkupPercent.String() != "20.00" || approved.Profile.ReviewedBy != nil {
+		t.Fatalf("unexpected approved profile: %+v", approved.Profile)
+	}
+	if named, err := svc.AssignUserDownlineSubdomain(ctx, topUser.ID, middle.ID, "middle"); err != nil || named.Domain != "middle.shop.example.test" {
+		t.Fatalf("assign subdomain failed: %+v, %v", named, err)
+	}
+
+	sellerUser := seedSiteUser(t, db, middle.ID, "seller@example.test")
+	seller, err := svc.ApplyUserReseller(sellerUser.ID, ResellerApplyInput{Reason: "seller"})
+	if err != nil || seller.ParentID == nil || *seller.ParentID != middle.ID {
+		t.Fatalf("third level must hang under the second: %+v, %v", seller, err)
+	}
+
+	// 上级的上级不能插手，也看不到这个人。
+	if _, err := svc.ApproveUserDownline(ctx, topUser.ID, seller.ID, "0"); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("only the direct upline may approve, got %v", err)
+	}
+	if _, err := svc.UpdateUserDownlineSupplyMarkup(topUser.ID, seller.ID, "5"); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("only the direct upline may set the supply price, got %v", err)
+	}
+	if _, err := svc.AssignUserDownlineSubdomain(ctx, topUser.ID, seller.ID, "stolen"); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("only the direct upline may assign a domain, got %v", err)
+	}
+	rows, total, err := svc.ListUserDownlines(topUser.ID, 1, 20, "", "")
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].Profile.ID != middle.ID || rows[0].Domain != "middle.shop.example.test" {
+		t.Fatalf("upline must only see direct downlines: total=%d rows=%+v err=%v", total, rows, err)
+	}
+	if _, _, err := svc.ListUserDownlines(sellerUser.ID, 1, 20, "", ""); !errors.Is(err, resellercontract.ErrProfileInactive) {
+		t.Fatalf("pending agent must not manage downlines, got %v", err)
+	}
+	if _, err := svc.UpdateUserDownlineSupplyMarkup(middleUser.ID, middle.ID, "0"); !errors.Is(err, productcontract.ErrNotFound) {
+		t.Fatalf("agent must not change its own supply price, got %v", err)
+	}
+	if _, err := svc.ApproveUserDownline(ctx, middleUser.ID, seller.ID, "10"); err != nil {
+		t.Fatalf("second level approve failed: %v", err)
+	}
+}
+
+func TestResellerManagementUplineCannotOverrideAdminDecision(t *testing.T) {
+	db := openResellerManagementServiceTestDB(t)
+	svc := newResellerManagementServiceForTest(db)
+	ctx := context.Background()
+	topUser := seedSiteUser(t, db, 0, "top-guard@example.test")
+	top := resellerdomain.Profile{UserID: topUser.ID, Status: resellerdomain.ProfileStatusActive}
+	if err := db.Create(&top).Error; err != nil {
+		t.Fatal(err)
+	}
+	downUser := seedSiteUser(t, db, top.ID, "down-guard@example.test")
+	down := resellerdomain.Profile{UserID: downUser.ID, ParentID: &top.ID, Status: resellerdomain.ProfileStatusActive}
+	if err := db.Create(&down).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.DisableUserDownline(topUser.ID, down.ID, "pause"); err != nil {
+		t.Fatalf("upline disable failed: %v", err)
+	}
+	if row, err := svc.RestoreUserDownline(topUser.ID, down.ID); err != nil || row.Profile.Status != resellerdomain.ProfileStatusActive {
+		t.Fatalf("upline must be able to restore its own pause: %+v, %v", row, err)
+	}
+
+	if _, err := svc.DisableProfile(1, down.ID, "risk"); err != nil {
+		t.Fatalf("admin disable failed: %v", err)
+	}
+	if _, err := svc.RestoreUserDownline(topUser.ID, down.ID); !errors.Is(err, resellercontract.ErrProfileStatusInvalid) {
+		t.Fatalf("upline must not lift an admin ban, got %v", err)
+	}
+	if _, err := svc.RestoreProfile(1, down.ID); err != nil {
+		t.Fatalf("admin restore failed: %v", err)
+	}
+
+	if _, err := svc.AssignUserDownlineSubdomain(ctx, topUser.ID, down.ID, "guard"); err != nil {
+		t.Fatalf("assign subdomain failed: %v", err)
+	}
+	var domain resellerdomain.Domain
+	if err := db.Where("reseller_id = ?", down.ID).First(&domain).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DisableDomain(ctx, 1, domain.ID); err != nil {
+		t.Fatalf("admin disable domain failed: %v", err)
+	}
+	if _, err := svc.AssignUserDownlineSubdomain(ctx, topUser.ID, down.ID, "guard2"); !errors.Is(err, resellercontract.ErrDomainStatusInvalid) {
+		t.Fatalf("upline must not revive a domain the admin disabled, got %v", err)
+	}
+
+	rejectedUser := seedSiteUser(t, db, top.ID, "rejected-guard@example.test")
+	admin := uint(1)
+	rejected := resellerdomain.Profile{UserID: rejectedUser.ID, ParentID: &top.ID, Status: resellerdomain.ProfileStatusRejected, ReviewedBy: &admin}
+	if err := db.Create(&rejected).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ApproveUserDownline(ctx, topUser.ID, rejected.ID, "0"); !errors.Is(err, resellercontract.ErrProfileStatusInvalid) {
+		t.Fatalf("upline must not approve an admin rejection, got %v", err)
+	}
+	if _, err := svc.DisableUserDownline(topUser.ID, rejected.ID, ""); !errors.Is(err, resellercontract.ErrProfileStatusInvalid) {
+		t.Fatalf("disable-then-restore must not bypass review, got %v", err)
 	}
 }

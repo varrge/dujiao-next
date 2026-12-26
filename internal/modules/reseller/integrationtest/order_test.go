@@ -34,6 +34,7 @@ func openResellerOrderServiceTestDB(t *testing.T) *gorm.DB {
 		&orderdomain.OrderItem{},
 		&resellerdomain.Profile{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 		&resellerdomain.LedgerEntry{},
 	); err != nil {
 		t.Fatalf("migrate failed: %v", err)

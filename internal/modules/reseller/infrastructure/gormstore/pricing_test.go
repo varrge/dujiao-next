@@ -44,6 +44,7 @@ func openResellerPricingRepoTestDB(t *testing.T) *gorm.DB {
 		&resellerdomain.ProductSetting{},
 		&resellerdomain.RelatedAccount{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 	); err != nil {
 		t.Fatalf("migrate failed: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 const (
@@ -103,6 +104,81 @@ type OrderStatsRow struct {
 	ByCurrency map[string]int64
 }
 
+// DownlineOrderFilter 直属下级订单列表过滤条件。
+type DownlineOrderFilter struct {
+	Page        int
+	PageSize    int
+	ResellerID  uint
+	DownlineID  uint
+	Status      string
+	OrderNo     string
+	CreatedFrom *time.Time
+	CreatedTo   *time.Time
+}
+
+// DownlineOrderRow 聚合供货收益、订单展示字段、商品行和当前代理的账务流水。
+type DownlineOrderRow struct {
+	Share         resellerdomain.OrderShare
+	Order         orderdomain.Order
+	Items         []orderdomain.OrderItem
+	LedgerEntries []resellerdomain.LedgerEntry
+}
+
+// DownlineOrder 是上级视角下由某个直属下级带来的一笔订单。
+// 只含供货价口径；零售价、买家，以及是否由更下级卖出，都不对上级展示。
+type DownlineOrder struct {
+	OrderNo       string
+	Status        string
+	Currency      string
+	DownlineID    uint
+	DownlineLabel string
+	CostAmount    money.Amount
+	SupplyAmount  money.Amount
+	ProfitAmount  money.Amount
+	ProfitStatus  string
+	Items         []DownlineOrderItem
+	CreatedAt     time.Time
+	PaidAt        *time.Time
+}
+
+// DownlineOrderItem 是下级订单里的一行商品。
+type DownlineOrderItem struct {
+	Title            jsonmap.JSON
+	SKUSnapshot      jsonmap.JSON
+	Quantity         int
+	CostUnitAmount   string
+	SupplyUnitAmount string
+	ProfitAmount     string
+}
+
+// WorkbenchTotals 是一个币种在一段时间内的经营数据。
+type WorkbenchTotals struct {
+	Currency string
+	// Orders 与 Revenue 只统计自己店铺的已付款订单，Revenue 已扣除退款。
+	Orders  int64
+	Revenue decimal.Decimal
+	// Commission 是净收益：自营差价加下级供货差价，减去退款扣回。
+	Commission decimal.Decimal
+}
+
+// Workbench 是代理工作台首页的数据。
+type Workbench struct {
+	StoreDomain      string
+	Today            []WorkbenchTotals
+	Total            []WorkbenchTotals
+	PendingShipments int64
+	ActiveDownlines  int64
+	PendingDownlines int64
+	Members          int64
+}
+
+// Member 是在代理店铺注册的会员。
+type Member struct {
+	Email       string
+	DisplayName string
+	CreatedAt   time.Time
+}
+
 // OrderQueryStore 是分销销售订单只读查询用例所需的最小持久化端口。
 type OrderQueryStore interface {
 	GetProfileByUserID(userID uint) (*resellerdomain.Profile, error)
@@ -110,4 +186,7 @@ type OrderQueryStore interface {
 	ListOrderSnapshotsByReseller(filter OrderSnapshotListFilter) ([]OrderSnapshotRow, int64, error)
 	StatsOrderSnapshotsByReseller(filter OrderSnapshotListFilter) (OrderStatsRow, error)
 	GetOrderSnapshotByResellerOrderNo(resellerID uint, orderNo string) (*OrderSnapshotRow, error)
+	ListDownlineOrders(filter DownlineOrderFilter) ([]DownlineOrderRow, int64, error)
+	GetWorkbench(resellerID uint, dayStart time.Time) (Workbench, error)
+	ListMembers(resellerID uint, page, pageSize int) ([]Member, int64, error)
 }

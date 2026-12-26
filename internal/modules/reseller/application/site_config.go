@@ -368,18 +368,7 @@ func (s *SiteConfigService) ApplyPublicConfigOverlay(ctx context.Context, tenant
 		"host":           tenant.Host,
 		"primary_domain": tenant.PrimaryDomain,
 	}
-	// 主站的统计/客服等自定义脚本不能在白标分销站上运行，否则主站能看到分销站顾客
-	out["scripts"] = []interface{}{}
-	brand, _ := out["brand"].(map[string]interface{})
-	if brand == nil {
-		brand = map[string]interface{}{}
-	}
-	brandHost := tenant.Host
-	if strings.TrimSpace(brandHost) == "" {
-		brandHost = tenant.PrimaryDomain
-	}
-	brand["site_url"] = mailbrand.ResellerFallback(brandHost).SiteURL
-	out["brand"] = brand
+	clearMainSiteIdentity(out, tenant)
 	if s == nil || s.repo == nil {
 		return out, nil
 	}
@@ -399,6 +388,41 @@ func (s *SiteConfigService) ApplyPublicConfigOverlay(ctx context.Context, tenant
 	}
 	applyResellerSiteConfigToPublicConfig(out, cfg)
 	return out, nil
+}
+
+// clearMainSiteIdentity 去掉所有能看出主站身份的字段，再由代理自己的站点配置填充。
+// 代理没填的内容保持为空，不回退到主站。
+func clearMainSiteIdentity(out map[string]interface{}, tenant resellercontract.TenantContext) {
+	brandHost := tenant.Host
+	if strings.TrimSpace(brandHost) == "" {
+		brandHost = tenant.PrimaryDomain
+	}
+	fallback := mailbrand.ResellerFallback(brandHost)
+	out["brand"] = map[string]interface{}{"site_name": fallback.SiteName, "site_url": fallback.SiteURL}
+	out["contact"] = map[string]interface{}{}
+	out["seo"] = map[string]interface{}{}
+	out["footer_links"] = []interface{}{}
+	out["nav_config"] = resellerPublicNavConfig(nil)
+	// 主站的统计/客服等自定义脚本不能在代理站上运行，否则主站能看到代理的顾客。
+	out["scripts"] = []interface{}{}
+	// 第三方登录的授权页会显示主站的应用名称和机器人。
+	out["telegram_auth"] = map[string]interface{}{"enabled": false}
+	out["google_auth"] = map[string]interface{}{"enabled": false}
+	for _, key := range []string{"announcement", "about", "legal", "affiliate"} {
+		delete(out, key)
+	}
+}
+
+// resellerPublicNavConfig 只保留代理自定义的导航；博客、公告和关于页的内容都属于主站。
+func resellerPublicNavConfig(saved jsonmap.JSON) map[string]interface{} {
+	customItems := saved["custom_items"]
+	if customItems == nil {
+		customItems = []interface{}{}
+	}
+	return map[string]interface{}{
+		"builtin":      map[string]interface{}{"blog": false, "notice": false, "about": false},
+		"custom_items": customItems,
+	}
 }
 
 func clonePublicConfigMap(in map[string]interface{}) map[string]interface{} {
@@ -510,9 +534,7 @@ func applyResellerSiteConfigToPublicConfig(out map[string]interface{}, cfg *rese
 	if len(cfg.FooterLinksJSON) > 0 {
 		out["footer_links"] = footerItemsFromEnvelope(cfg.FooterLinksJSON)
 	}
-	if len(cfg.NavConfigJSON) > 0 {
-		out["nav_config"] = cfg.NavConfigJSON
-	}
+	out["nav_config"] = resellerPublicNavConfig(cfg.NavConfigJSON)
 }
 
 func parseOverlayBool(raw interface{}) bool {

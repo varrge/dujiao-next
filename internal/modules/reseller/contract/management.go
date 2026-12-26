@@ -13,11 +13,18 @@ type ProfileListFilter struct {
 	Page             int
 	PageSize         int
 	UserID           uint
+	ParentID         uint
 	Status           string
 	SettlementStatus string
 	Keyword          string
 	CreatedFrom      *time.Time
 	CreatedTo        *time.Time
+}
+
+// Downline 是上级视角下的一个直属下级；不包含它再往下的任何信息。
+type Downline struct {
+	Profile resellerdomain.Profile
+	Domain  string
 }
 
 // DomainListFilter 管理端分销商域名过滤条件。
@@ -68,6 +75,10 @@ type ManagementStore interface {
 	CreateProfile(profile *resellerdomain.Profile) error
 	UpdateProfile(profile *resellerdomain.Profile) error
 	UpdateActiveProfileDefaultMarkup(userID uint, markup money.Amount) (bool, error)
+	UpdateDownlineSupplyMarkup(parentID, profileID uint, markup money.Amount) (bool, error)
+	GetUserSiteResellerID(userID uint) (uint, error)
+	ListProfiles(filter ProfileListFilter) ([]resellerdomain.Profile, int64, error)
+	ListPrimaryDomains(resellerIDs []uint) (map[uint]string, error)
 	ListDomainsByResellerID(resellerID uint) ([]resellerdomain.Domain, error)
 	UpsertDomain(domain resellerdomain.Domain) (*resellerdomain.Domain, error)
 	GetDomainByID(id uint) (*resellerdomain.Domain, error)
@@ -86,6 +97,8 @@ type ProductSettingListFilter struct {
 	Configured string
 	Listed     string
 	OnlyActive bool
+	// UplineIDs 是当前代理的各级上级，它们已下架的商品不会出现在列表里。
+	UplineIDs []uint
 }
 
 // ProductSettingAdminListFilter 后台分销商品配置列表过滤条件。
@@ -121,6 +134,8 @@ type ProductSettingStore interface {
 	WithinProductSettingTransaction(fn func(store ProductSettingStore) error) error
 	GetProfileByUserID(userID uint) (*resellerdomain.Profile, error)
 	GetProfileByID(id uint) (*resellerdomain.Profile, error)
+	GetProfileChain(resellerID uint) (ProfileChain, error)
+	ListUnlistedSettings(resellerIDs, productIDs []uint) ([]resellerdomain.ProductSetting, error)
 	ListProductsWithSettings(filter ProductSettingListFilter) ([]ProductSettingProductRow, int64, error)
 	GetProductWithSettings(resellerID, productID uint) (*ProductSettingProductRow, error)
 	UpsertSetting(setting resellerdomain.ProductSetting) (*resellerdomain.ProductSetting, error)

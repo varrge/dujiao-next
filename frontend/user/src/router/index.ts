@@ -214,7 +214,7 @@ const router = createRouter({
             name: 'personal-center-api',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
             props: { section: 'api' },
-            meta: { requiresUserAuth: true }
+            meta: { requiresUserAuth: true, mainSiteOnly: true }
         },
         {
             path: '/me/affiliate',
@@ -241,6 +241,9 @@ const router = createRouter({
                 { path: 'products', name: 'reseller-products', component: () => import('../views/reseller/ResellerProducts.vue') },
                 { path: 'orders', name: 'reseller-orders', component: () => import('../views/reseller/ResellerOrders.vue') },
                 { path: 'orders/:order_no', name: 'reseller-order-detail', component: () => import('../views/reseller/ResellerOrderDetail.vue') },
+                { path: 'downlines', name: 'reseller-downlines', component: () => import('../views/reseller/ResellerDownlines.vue') },
+                { path: 'downline-orders', name: 'reseller-downline-orders', component: () => import('../views/reseller/ResellerDownlineOrders.vue') },
+                { path: 'members', name: 'reseller-members', component: () => import('../views/reseller/ResellerMembers.vue') },
                 { path: 'finance', name: 'reseller-finance', component: () => import('../views/reseller/ResellerFinance.vue') },
                 { path: 'ledger', name: 'reseller-ledger', component: () => import('../views/reseller/ResellerLedger.vue') },
                 { path: 'withdraws', name: 'reseller-withdraws', component: () => import('../views/reseller/ResellerWithdraws.vue') },
@@ -272,21 +275,25 @@ const router = createRouter({
             path: '/blog',
             name: 'blog',
             component: templateView('Blog', blogViewLoader),
+            meta: { mainSiteOnly: true }
         },
         {
             path: '/blog/:slug',
             name: 'blog-detail',
             component: templateView('BlogDetail', () => import('../views/BlogDetail.vue')),
+            meta: { mainSiteOnly: true }
         },
         {
             path: '/notice',
             name: 'notice',
             component: templateView('Notice', noticeViewLoader),
+            meta: { mainSiteOnly: true }
         },
         {
             path: '/about',
             name: 'about',
             component: templateView('About', () => import('../views/About.vue')),
+            meta: { mainSiteOnly: true }
         },
         {
             path: '/terms',
@@ -347,6 +354,12 @@ router.beforeEach(async (to, _from, next) => {
         await appStore.loadConfig()
     }
 
+    // 主站自己的内容页和接口，代理站上不提供
+    if (to.meta.mainSiteOnly && appStore.isResellerTenant) {
+        next('/')
+        return
+    }
+
     if (to.meta.requiresUserAuth) {
         if (!userAuthStore.isAuthenticated) {
             const redirect = encodeURIComponent(to.fullPath)
@@ -359,7 +372,9 @@ router.beforeEach(async (to, _from, next) => {
     }
     else if (to.meta.userGuest) {
         if (userAuthStore.isAuthenticated) {
-            next('/me/orders')
+            // 已登录的人点开带 ?redirect= 的邀请链接时，直接去目标页
+            const { redirect } = to.query
+            next(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/me/orders')
         } else {
             next()
         }

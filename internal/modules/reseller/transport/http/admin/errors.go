@@ -22,6 +22,8 @@ func respondAdminManagementError(c *gin.Context, err error) {
 		errors.Is(err, resellercontract.ErrDomainMainHostNotAllowed),
 		errors.Is(err, resellercontract.ErrDomainConflict):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+	case errors.Is(err, resellercontract.ErrDefaultMarkupInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.reseller_default_markup_invalid", nil)
 	case errors.Is(err, resellercontract.ErrSubdomainBaseMissing):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.reseller_subdomain_base_missing", nil)
 	default:

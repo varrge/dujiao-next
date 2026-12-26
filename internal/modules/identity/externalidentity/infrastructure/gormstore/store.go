@@ -18,15 +18,15 @@ func New(db *gorm.DB) *Store {
 	return &Store{db: db}
 }
 
-// GetByProviderUserID 按提供方用户ID查询绑定
-func (r *Store) GetByProviderUserID(provider, providerUserID string) (*externalidentitydomain.Identity, error) {
+// GetByProviderUserID 在指定站点内按提供方用户ID查询绑定
+func (r *Store) GetByProviderUserID(siteResellerID uint, provider, providerUserID string) (*externalidentitydomain.Identity, error) {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	providerUserID = strings.TrimSpace(providerUserID)
 	if provider == "" || providerUserID == "" {
 		return nil, nil
 	}
 	var identity externalidentitydomain.Identity
-	if err := r.db.Where("provider = ? AND provider_user_id = ?", provider, providerUserID).First(&identity).Error; err != nil {
+	if err := r.db.Where("site_reseller_id = ? AND provider = ? AND provider_user_id = ?", siteResellerID, provider, providerUserID).First(&identity).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

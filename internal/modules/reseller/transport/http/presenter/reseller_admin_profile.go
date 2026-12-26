@@ -17,6 +17,8 @@ type AdminResellerProfileUserResp struct {
 type AdminResellerProfileResp struct {
 	ID                   uint                          `json:"id"`
 	UserID               uint                          `json:"user_id"`
+	ParentID             *uint                         `json:"parent_id,omitempty"`
+	SupplyMarkupPercent  string                        `json:"supply_markup_percent"`
 	Status               string                        `json:"status"`
 	ApplyReason          string                        `json:"apply_reason,omitempty"`
 	RejectReason         string                        `json:"reject_reason,omitempty"`
@@ -61,6 +63,8 @@ func NewAdminResellerProfileResp(profile *resellerdomain.Profile) *AdminReseller
 	resp := &AdminResellerProfileResp{
 		ID:                   profile.ID,
 		UserID:               profile.UserID,
+		ParentID:             profile.ParentID,
+		SupplyMarkupPercent:  profile.SupplyMarkupPercent.String(),
 		Status:               profile.Status,
 		ApplyReason:          profile.ApplyReason,
 		RejectReason:         profile.RejectReason,

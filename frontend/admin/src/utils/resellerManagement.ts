@@ -29,3 +29,12 @@ export const getResellerDomainActionState = (status?: string) => ({
   canApprove: status === RESELLER_DOMAIN_STATUS_PENDING_REVIEW || status === RESELLER_DOMAIN_STATUS_DISABLED,
   canDisable: status === RESELLER_DOMAIN_STATUS_PENDING_REVIEW || status === RESELLER_DOMAIN_STATUS_ACTIVE,
 })
+
+/** 校验加价比例，返回错误文案 key；通过时返回空字符串。最高加价为 0 表示不限制。 */
+export const getResellerMarkupErrorKey = (form: { supplyMarkup: string; defaultMarkup: string; maxMarkup: string }) => {
+  const [supply, defaultMarkup, max] = [form.supplyMarkup, form.defaultMarkup, form.maxMarkup]
+    .map((value) => Number(value.trim() || '0')) as [number, number, number]
+  if ([supply, defaultMarkup, max].some((value) => !Number.isFinite(value) || value < 0)) return 'markupInvalid'
+  if (max > 0 && defaultMarkup > max) return 'markupRangeInvalid'
+  return ''
+}

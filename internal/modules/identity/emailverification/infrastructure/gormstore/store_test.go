@@ -45,7 +45,7 @@ func TestStoreReturnsLatestActiveCodeAndPersistsAttempts(t *testing.T) {
 		}
 	}
 
-	got, err := store.GetLatest("buyer@example.com", "login")
+	got, err := store.GetLatest(0, "buyer@example.com", "login")
 	if err != nil {
 		t.Fatalf("get latest verification code failed: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestStoreReturnsLatestActiveCodeAndPersistsAttempts(t *testing.T) {
 	if ok, err := store.MarkVerified(got.ID, verifiedAt); err != nil || ok {
 		t.Fatalf("verified code must not be marked twice: ok=%v err=%v", ok, err)
 	}
-	refreshed, err := store.GetLatest("buyer@example.com", "login")
+	refreshed, err := store.GetLatest(0, "buyer@example.com", "login")
 	if err != nil {
 		t.Fatalf("reload verification code failed: %v", err)
 	}

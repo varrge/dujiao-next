@@ -330,7 +330,7 @@
       "orders": "My Orders",
       "wallet": "My Wallet",
       "affiliate": "Affiliate",
-      "reseller": "Reseller Center",
+      "reseller": "Agent Center",
       "giftCard": "Gift Card",
       "api": "API Integration"
     },
@@ -621,7 +621,7 @@
     "affiliate": {
       "title": "Affiliate Center",
       "subtitle": "Track referrals and commissions, then submit withdraw requests",
-      "resellerUnavailable": "Affiliate rewards are not available on this site. Please use the main site.",
+      "resellerUnavailable": "Affiliate rewards are not available in this store.",
       "notOpened": "Affiliate is not enabled for your account yet. Open it to get your unique affiliate ID and promotion URL.",
       "openButton": "Open Affiliate",
       "opening": "Opening...",
@@ -684,19 +684,19 @@
       }
     },
     "reseller": {
-      "title": "Reseller Finance",
-      "subtitle": "Review reseller earnings, balance accounts, and withdraw records",
-      "managementTitle": "Reseller Profile",
-      "managementSubtitle": "Submit your reseller application and manage reseller access domains",
-      "notOpened": "Reseller access is not enabled for this account yet. Earnings and settlement data will appear here after activation.",
+      "title": "Agent Finance",
+      "subtitle": "Review agent earnings, balance accounts, and withdraw records",
+      "managementTitle": "Agent Account",
+      "managementSubtitle": "Submit your agent application and manage store domains",
+      "notOpened": "Agent access is not enabled for this account yet. Earnings and settlement data will appear here after activation.",
       "managementStatusLabel": "Profile Status",
       "markupRange": "Default / Max Markup",
       "domainCount": "Domains",
-      "applyTitle": "Apply as Reseller",
+      "applyTitle": "Apply to Become an Agent",
       "reapplyTitle": "Resubmit Application",
-      "applyNotice": "After approval, you will receive reseller domains and independent pricing capabilities.",
+      "applyNotice": "After approval, you will receive store domains and independent pricing capabilities.",
       "reapplyNotice": "Update your application note according to the rejection reason and resubmit.",
-      "applyUnavailable": "This account cannot submit a reseller application right now.",
+      "applyUnavailable": "This account cannot submit an agent application right now.",
       "rejectReason": "Reject reason: {reason}",
       "applying": "Submitting...",
       "applySubmit": "Submit Application",
@@ -707,8 +707,8 @@
       "submittingDomain": "Submitting...",
       "submitDomain": "Submit Domain",
       "domainSubmitSuccess": "Domain submitted. Complete verification as prompted and wait for review.",
-      "domainTitle": "Reseller Domains",
-      "domainEmpty": "No reseller domains yet",
+      "domainTitle": "Store Domains",
+      "domainEmpty": "No store domains yet",
       "primaryDomain": "Primary",
       "verificationToken": "Verification Token",
       "updatedAt": "Updated at",
@@ -722,7 +722,7 @@
       "lockedAmount": "Locked",
       "negativeAmount": "Negative",
       "withdrawTitle": "Apply Withdraw",
-      "withdrawSubtitle": "Submit a withdraw request by currency. After review, the merchant records the payout.",
+      "withdrawSubtitle": "Submit a withdrawal per currency. It is paid out after review.",
       "withdrawAmountLabel": "Amount",
       "withdrawAmountPlaceholder": "Enter withdraw amount",
       "withdrawCurrencyLabel": "Currency",
@@ -740,13 +740,13 @@
       "withdrawEmpty": "No withdraw records",
       "siteConfig": {
         "title": "Site Config",
-        "subtitle": "Manage reseller storefront branding, announcements, support, and SEO",
+        "subtitle": "Manage store branding, announcements, support, and SEO",
         "save": "Save Config",
         "saving": "Saving...",
         "loadFailed": "Failed to load site config, please try again later",
         "saveSuccess": "Site config saved",
         "saveFailed": "Failed to save site config, please check your input and try again",
-        "inactive": "Site config can be edited after reseller access is active.",
+        "inactive": "Site config can be edited after agent access is active.",
         "emptyLinks": "No footer links",
         "sections": {
           "brand": "Branding",
@@ -756,11 +756,10 @@
         },
         "descriptions": {
           "brand": "Set the site name, logo, and browser favicon",
-          "support": "Contact entries shown on the storefront; leave blank to hide",
+          "support": "Contact entries shown on the store; leave blank to hide",
           "seo": "Search engine and social sharing info, per language",
-          "announcement": "An announcement shown to visitors in a popup on the storefront home page",
-          "footer": "Custom links shown in the page footer",
-          "nav": "Control which entries appear in the top navigation"
+          "announcement": "An announcement shown to visitors in a popup on the store home page",
+          "footer": "Custom links shown in the page footer"
         },
         "tabs": {
           "brand": "Brand",
@@ -769,13 +768,8 @@
           "supportDescription": "Contact channels",
           "content": "Content",
           "contentDescription": "Announcement and SEO",
-          "navigation": "Navigation",
-          "navigationDescription": "Footer and navigation"
-        },
-        "nav": {
-          "blog": "Blog",
-          "notice": "Notice",
-          "about": "About"
+          "navigation": "Footer",
+          "navigationDescription": "Footer links"
         },
         "announcementTypes": {
           "info": "Info",
@@ -789,11 +783,11 @@
           "publishSettingsHint": "Choose the announcement style and language version to edit.",
           "language": "Language",
           "livePreview": "Live preview",
-          "previewHint": "After saving, visitors see this announcement in a popup when they open the storefront home page.",
+          "previewHint": "After saving, visitors see this announcement in a popup when they open the store home page.",
           "emptyPreviewTitle": "Add a title or body first",
           "emptyPreviewDescription": "The preview updates with the current language version.",
           "disabledPreviewTitle": "Announcement is disabled",
-          "disabledPreviewDescription": "Turn it on before visitors can see this announcement on the storefront."
+          "disabledPreviewDescription": "Turn it on before visitors can see this announcement on the store."
         },
         "imageHint": "Supports a /uploads/... path or a full image URL",
         "previewLabel": "Preview",
@@ -843,21 +837,20 @@
           "seoDescription": "SEO Description",
           "ogImage": "Share Image URL",
           "footerLinks": "Footer Links",
-          "linkName": "Link Name",
-          "navVisibility": "Navigation Visibility"
+          "linkName": "Link Name"
         }
       },
       "productSettings": {
         "title": "Product pricing",
-        "subtitle": "Choose products for the reseller storefront and configure product or SKU pricing rules.",
+        "subtitle": "Choose products for the store and configure product or SKU pricing rules.",
         "searchPlaceholder": "Search product name, slug, or product ID",
         "empty": "No configurable products",
-        "basePrice": "Base price",
+        "basePrice": "Your cost price",
         "edit": "Edit pricing",
         "editorTitle": "Pricing rules",
         "productLevelRule": "Product-level rule",
         "skuLevelRule": "SKU rule",
-        "listed": "Show on reseller site",
+        "listed": "Show on my store",
         "pricingMode": "Pricing mode",
         "inherit": "Inherit default markup",
         "markupPercent": "Percent markup",
@@ -872,13 +865,13 @@
         "hidden": "Hidden",
         "save": "Save rules",
         "saving": "Saving",
-        "saveSuccess": "Reseller pricing rules saved",
-        "saveFailed": "Failed to save reseller pricing rules",
+        "saveSuccess": "Pricing rules saved",
+        "saveFailed": "Failed to save pricing rules",
         "resetProductRule": "Reset product rule",
         "resetSuccess": "Rule reset",
         "resetFailed": "Failed to reset rule",
         "loadFailed": "Failed to load product pricing, please try again later",
-        "priceInvalidHint": "Price must be at least the base and cost price",
+        "priceInvalidHint": "Price must be at least your cost price",
         "markupExceededHint": "Exceeds the maximum markup"
       },
       "settlementStatusMap": {
@@ -903,7 +896,7 @@
         "unknown": "Unknown Status"
       },
       "domainType": {
-        "subdomain": "System Subdomain",
+        "subdomain": "System Domain",
         "custom": "Custom Domain"
       },
       "domainStatus": {
@@ -919,7 +912,7 @@
         "unknown": "Unknown Status"
       },
       "withdrawDisabledReason": {
-        "profileInactive": "Your reseller profile is not active, so withdraw requests are temporarily unavailable.",
+        "profileInactive": "Your agent account is not active, so withdraw requests are temporarily unavailable.",
         "settlementUnavailable": "Withdraw requests are unavailable for the current settlement status. Please contact support.",
         "default": "Withdraw requests are temporarily unavailable."
       },
@@ -966,10 +959,10 @@
         "rejectReason": "Reject Reason"
       },
       "errors": {
-        "loadFailed": "Failed to load reseller finance data, please try again later",
-        "applyUnavailable": "Reseller application is temporarily unavailable.",
-        "applyFailed": "Failed to submit reseller application, please try again later",
-        "domainProfileInactive": "Custom domains can be submitted after reseller access is active.",
+        "loadFailed": "Failed to load agent finance data, please try again later",
+        "applyUnavailable": "Agent application is temporarily unavailable.",
+        "applyFailed": "Failed to submit agent application, please try again later",
+        "domainProfileInactive": "Custom domains can be submitted after agent access is active.",
         "domainRequired": "Please enter a custom domain",
         "domainSubmitFailed": "Failed to submit custom domain, please check and try again",
         "withdrawAmountRequired": "Please enter withdraw amount",
@@ -1379,10 +1372,10 @@
     }
   },
   "resellerConsole": {
-    "title": "Reseller Center",
+    "title": "Agent Center",
     "common": {
       "loading": "Loading...",
-      "loadingDescription": "Syncing reseller data",
+      "loadingDescription": "Syncing store data",
       "yes": "Yes",
       "no": "No",
       "allTypes": "All types",
@@ -1404,37 +1397,35 @@
       "domains": "Domains",
       "site": "Store settings",
       "products": "Product pricing",
-      "orders": "Sales orders",
+      "orders": "Store orders",
       "finance": "Finance",
       "ledger": "Ledger",
-      "withdraws": "Withdrawals"
+      "withdraws": "Withdrawals",
+      "downlines": "My agents",
+      "downlineOrders": "Agent orders",
+      "members": "My members"
     },
     "navGroups": {
       "operations": "Operations",
       "config": "Configuration",
-      "account": "Account"
+      "account": "Account",
+      "team": "Agents and members"
     },
     "dashboard": {
-      "title": "Reseller Dashboard",
-      "description": "Review storefront status, balances, and recent reseller sales orders.",
-      "inactiveTitle": "Reseller access is not active",
+      "title": "Dashboard",
+      "description": "Today's business, your balance, and what needs attention.",
+      "inactiveTitle": "Agent access is not active",
       "inactiveDescription": "Submit an application or wait for review before using the full console.",
       "orderTotal": "Sales orders",
-      "domainCount": "Domains",
       "viewOrders": "View all orders",
-      "visitStore": "Visit store",
-      "storeLabel": "My storefront",
-      "noDomain": "No domain",
-      "statusActive": "Active",
-      "orderDistribution": "Order status distribution",
-      "balanceOverview": "Balance overview",
+      "visitStore": "Open my store",
       "quickActions": "Quick actions",
-      "benefit1": "Build your own storefront on a dedicated domain",
+      "benefit1": "Build your own store on a dedicated domain",
       "benefit2": "Set custom product pricing and earn the margin",
       "benefit3": "Track sales orders and settlement in real time",
       "setup": {
-        "title": "Storefront launch checklist",
-        "description": "Complete domain, site, product, and first-order setup so the reseller storefront is ready to operate.",
+        "title": "Store launch checklist",
+        "description": "Complete domain, site, product, and first-order setup so the store is ready to operate.",
         "ready": "Ready",
         "pending": "Pending",
         "profileEnabled": "Profile enabled",
@@ -1443,55 +1434,74 @@
         "siteBrand": "Site branding",
         "siteBrandDescription": "Configure site name, logo, announcement, and support entry",
         "productRules": "Product rules",
-        "productRulesDescription": "Adjust listing scope and reseller pricing rules",
+        "productRulesDescription": "Adjust listing scope and pricing rules",
         "firstOrder": "First conversion",
         "firstOrderCount": "{count} orders",
         "firstOrderDescription": "Complete one real checkout validation",
         "allDone": "All done",
         "collapse": "Collapse",
         "expand": "Expand"
+      },
+      "todayRevenue": "Revenue today",
+      "todayOrders": "Orders today",
+      "todayCommission": "Net commission today",
+      "totalValue": "Total {value}",
+      "assets": "Account balance",
+      "withdraw": "Withdraw",
+      "viewFinance": "Details",
+      "todo": "To do",
+      "pendingShipments": "Orders to deliver",
+      "pendingDownlines": "Agents to review",
+      "activeDownlines": "My agents",
+      "members": "My members",
+      "invite": {
+        "title": "Invite",
+        "description": "People who register in your store become your members. Agent applications in your store come to you for review.",
+        "member": "Member sign-up link",
+        "agent": "Agent application link",
+        "noDomain": "Invite links appear here once your upline assigns a store domain."
       }
     },
     "apply": {
-      "title": "Reseller Application",
+      "title": "Agent Application",
       "description": "Check access status and submit an application when available.",
       "currentStatus": "Current status",
       "canApply": "Can apply",
       "domainCount": "Domains",
       "unavailableTitle": "Application is not required",
-      "unavailableDescription": "If access is active, use the other reseller modules directly.",
+      "unavailableDescription": "If access is active, use the other modules directly.",
       "stepSubmit": "Submit",
-      "stepReview": "Review",
+      "stepReview": "Upline review",
       "stepActive": "Active",
       "stepRejected": "Rejected",
       "benefitsTitle": "After activation you get"
     },
     "domains": {
       "title": "Domain Management",
-      "description": "Manage system and custom reseller domains with review and verification status.",
-      "emptyDescription": "System subdomains are assigned by administrators. Custom domains can also be submitted.",
+      "description": "Manage system and custom store domains with review and verification status.",
+      "emptyDescription": "System domains are assigned by your upline. Custom domains can also be submitted.",
       "systemDomains": "System domains",
       "customDomains": "Custom domains",
       "workspaceTitle": "Domain status",
-      "workspaceDescription": "Review the primary domain, system subdomain, and custom domain availability in one place.",
+      "workspaceDescription": "Review the primary domain, system domain, and custom domain availability in one place.",
       "primaryBadge": "Primary entry",
       "primaryTitle": "Primary domain",
-      "primaryDescription": "Visitors enter your reseller storefront through the primary domain.",
+      "primaryDescription": "Visitors enter your store through the primary domain.",
       "noPrimaryDomain": "No primary domain",
       "activeTitle": "Reachable domains",
       "activeDescription": "{count} domain records in total",
       "reviewTitle": "Pending",
       "reviewDescription": "Domains waiting for review or verification.",
-      "systemDomainTitle": "System subdomain",
-      "systemAssignedDesc": "This domain is assigned by an administrator and can be used to access your storefront.",
-      "systemWaitingDesc": "No system subdomain has been assigned yet. Contact an administrator to set a branded prefix.",
+      "systemDomainTitle": "System domain",
+      "systemAssignedDesc": "This domain is assigned by your upline and can be used to access your store.",
+      "systemWaitingDesc": "No system domain has been assigned yet. Contact your upline to set a branded prefix.",
       "unassigned": "Unassigned",
-      "systemEmptyTitle": "Waiting for assignment",
-      "systemEmptyDescription": "An administrator can assign a system subdomain such as hello.example.com for your default branded entry.",
+      "systemEmptyTitle": "Waiting for your upline",
+      "systemEmptyDescription": "Your upline can assign a system domain such as hello.example.com for your default branded entry.",
       "customDescription": "Custom domains require verification and review after submission.",
       "customEmptyDescription": "No custom domains yet. Submit a domain with DNS ready above.",
-      "submitCustomDesc": "Submit your own branded domain. It can become primary after verification.",
-      "submitDisabledDesc": "Your reseller profile is not active yet, so custom domains cannot be submitted.",
+      "submitCustomDesc": "Submit your own branded domain. It can become primary after review.",
+      "submitDisabledDesc": "Your agent account is not active yet, so custom domains cannot be submitted.",
       "tableDomain": "Domain",
       "tableStatus": "Status",
       "tableVerification": "Verification",
@@ -1499,25 +1509,25 @@
       "tableActions": "Actions",
       "visit": "Visit",
       "verifyTitle": "Domain verification",
-      "verifyDesc": "A custom domain enters pending review after submission: first point its DNS (CNAME/A record) to the platform, then wait for manual review by the platform — it goes live once verified."
+      "verifyDesc": "Before submitting, point the domain (CNAME/A record) to the server your store runs on. It goes live once the review passes."
     },
     "site": {
       "title": "Store Settings",
-      "description": "Configure reseller storefront name, announcements, support, navigation, and theme basics.",
+      "description": "Set your store name, announcement, support contacts, and footer.",
       "previewStore": "Preview site",
       "cards": {
         "brand": "Brand",
         "noSiteName": "No site name configured",
-        "brandDescription": "The site name, logo, and favicon shape the first impression of the reseller storefront.",
+        "brandDescription": "The site name, logo, and favicon shape the first impression of the store.",
         "support": "Support",
         "supportDescription": "Configure at least one support channel to handle orders and after-sales questions.",
         "domain": "Domain",
         "noPrimaryDomain": "No primary domain configured",
-        "domainDescription": "After branding is ready, use the primary domain to check navigation, announcements, and mobile display."
+        "domainDescription": "After branding is set, open the primary domain to check the announcement and mobile layout."
       },
       "readiness": {
         "title": "Setup progress",
-        "description": "Complete branding and support first, then fill in SEO, announcements, footer links, and navigation.",
+        "description": "Start with branding and support, then add SEO, an announcement, and footer links.",
         "configured": "Configured",
         "pending": "Pending",
         "brand": "Brand",
@@ -1528,14 +1538,14 @@
     },
     "products": {
       "title": "Product Pricing",
-      "description": "Control storefront visibility and maintain product or SKU pricing rules.",
-      "previewStore": "Preview storefront",
+      "description": "Control store visibility and maintain product or SKU pricing rules.",
+      "previewStore": "Preview store",
       "viewOrders": "View orders",
       "focusTitle": "Configuration focus",
       "focusDescription": "Start with high-converting products, then refine SKU pricing and visibility rules.",
       "cards": {
         "defaultMarkup": "Default markup",
-        "defaultMarkupDescription": "Products without individual rules use the default markup to generate reseller prices.",
+        "defaultMarkupDescription": "Products without individual rules use the default markup to generate selling prices.",
         "defaultMarkupPlaceholder": "0.00",
         "saveDefaultMarkup": "Save",
         "savingDefaultMarkup": "Saving...",
@@ -1543,14 +1553,14 @@
         "defaultMarkupInvalid": "Enter a default markup from 0 to 99999999.99 with up to two decimal places",
         "defaultMarkupExceeded": "Default markup cannot exceed the max markup limit ({max}%)",
         "maxMarkup": "Max markup",
-        "maxMarkupDescription": "A cap of 0 means unlimited; pricing above the admin limit will be rejected.",
-        "storefront": "Storefront",
+        "maxMarkupDescription": "A cap of 0 means unlimited; pricing above the limit will be rejected.",
+        "storefront": "Store",
         "noPrimaryDomain": "No primary domain configured",
-        "storefrontDescription": "Hidden products stay out of reseller listings; checkout validation still blocks abnormal prices."
+        "storefrontDescription": "Hidden products stay out of store listings; checkout validation still blocks abnormal prices."
       },
       "hints": {
         "listing": "Listing scope",
-        "listingDescription": "Hide products or SKUs that should not be sold through the reseller storefront.",
+        "listingDescription": "Hide products or SKUs that should not be sold through the store.",
         "pricing": "Pricing strategy",
         "pricingDescription": "Combine inherited markup, percent markup, fixed markup, and fixed price rules as needed.",
         "sku": "SKU overrides",
@@ -1565,7 +1575,7 @@
     },
     "ledger": {
       "title": "Ledger",
-      "description": "Filter reseller ledger movements by type and status.",
+      "description": "Filter ledger movements by type and status.",
       "orderId": "Order ID"
     },
     "withdraws": {
@@ -1578,13 +1588,13 @@
       "confirmMessage": "Submit a withdrawal request for {amount} {currency}?"
     },
     "orders": {
-      "title": "Sales Orders",
-      "description": "Review reseller storefront orders, revenue, and neutral profit status.",
+      "title": "Store orders",
+      "description": "Review store orders, revenue, and profit status.",
       "orderNo": "Order No",
       "status": "Status",
       "domain": "Source domain",
       "totalAmount": "Revenue",
-      "baseAmount": "Base amount",
+      "baseAmount": "Your cost",
       "profitAmount": "Profit",
       "profitStatus": "Profit status",
       "buyer": "Buyer",
@@ -1603,7 +1613,9 @@
         "delivered": "Delivered",
         "partially_refunded": "Partially refunded",
         "refunded": "Refunded",
-        "canceled": "Canceled"
+        "canceled": "Canceled",
+        "fulfilling": "Processing",
+        "partially_delivered": "Partially delivered"
       },
       "profit": {
         "credited": "Credited",
@@ -1623,7 +1635,7 @@
       "product": "Product",
       "quantity": "Quantity",
       "unitPrice": "Sale unit price",
-      "baseUnit": "Base unit price",
+      "baseUnit": "Your unit cost",
       "profitSnapshot": "Profit snapshot",
       "timeline": "Order progress",
       "tlCreated": "Created",
@@ -1631,6 +1643,52 @@
       "tlCompleted": "Completed",
       "tlRefunded": "Refunded / canceled",
       "tlPending": "Pending"
+    },
+    "downlines": {
+      "title": "My agents",
+      "description": "Review agents who applied in your store and set their cost price and store domain.",
+      "search": "Search email or name",
+      "empty": "No agents yet",
+      "emptyDescription": "Share your agent application link. Applications will show up here.",
+      "supplyMarkup": "Cost markup",
+      "domain": "Store domain",
+      "noDomain": "Not assigned",
+      "createdAt": "Applied at",
+      "applyReason": "Application note: {reason}",
+      "rejectReason": "Reason: {reason}",
+      "supplyMarkupHelp": "Their cost price = your cost price × (1 + markup). The difference is your commission.",
+      "subdomain": "Domain prefix",
+      "subdomainPlaceholder": "e.g. hello (can be assigned later)",
+      "reasonPlaceholder": "Reason (visible to the agent)",
+      "markupInvalid": "Enter a markup between 0 and 99999999.99 with at most two decimals",
+      "disableHint": "After disabling, this agent and every store under them stop taking orders.",
+      "approvedDomainFailed": "Approved, but the domain could not be assigned: {message}",
+      "actions": {
+        "review": "Review",
+        "approve": "Approve",
+        "reject": "Reject",
+        "edit": "Edit",
+        "save": "Save",
+        "disable": "Disable",
+        "restore": "Restore"
+      }
+    },
+    "downlineOrders": {
+      "title": "Agent orders",
+      "description": "Orders brought in by your agents and the margin you earn on them.",
+      "empty": "No agent orders yet",
+      "downline": "Agent",
+      "cost": "My cost",
+      "supply": "Agent paid",
+      "profit": "My commission"
+    },
+    "members": {
+      "title": "My members",
+      "description": "Customers who registered in your store.",
+      "empty": "No members yet",
+      "email": "Email",
+      "name": "Name",
+      "createdAt": "Registered at"
     }
   },
   "orders": {

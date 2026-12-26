@@ -3,7 +3,7 @@ package userhttp
 import "github.com/gin-gonic/gin"
 
 // RegisterUserConsoleRoutes 注册用户中心分销商控制台（入驻/域名/站点配置）路由。
-// 调用方必须传入已挂载登录鉴权与 RequireMainTenantForResellerConsole 的 RouterGroup。
+// 调用方必须传入已挂载登录鉴权的 RouterGroup。
 func RegisterUserConsoleRoutes(console gin.IRoutes, handler *UserHandler) {
 	if console == nil || handler == nil {
 		panic("reseller user console routes: required dependency is nil")
@@ -16,6 +16,13 @@ func RegisterUserConsoleRoutes(console gin.IRoutes, handler *UserHandler) {
 	console.GET("/site-config", handler.GetSiteConfig)
 	console.PUT("/site-config", handler.UpdateSiteConfig)
 	console.POST("/upload", handler.UploadImage)
+	console.GET("/downlines", handler.ListDownlines)
+	console.POST("/downlines/:id/approve", handler.ApproveDownline)
+	console.POST("/downlines/:id/reject", handler.RejectDownline)
+	console.POST("/downlines/:id/disable", handler.DisableDownline)
+	console.POST("/downlines/:id/restore", handler.RestoreDownline)
+	console.PUT("/downlines/:id/supply-markup", handler.UpdateDownlineSupplyMarkup)
+	console.PUT("/downlines/:id/domain", handler.AssignDownlineDomain)
 }
 
 // RegisterUserProductSettingRoutes 注册用户中心分销商品配置路由。
@@ -47,6 +54,9 @@ func RegisterUserOrderRoutes(console gin.IRoutes, handler *UserOrderHandler) {
 	if console == nil || handler == nil {
 		panic("reseller user order routes: required dependency is nil")
 	}
+	console.GET("/workbench", handler.GetWorkbench)
+	console.GET("/members", handler.ListMembers)
+	console.GET("/downline-orders", handler.ListDownlineOrders)
 	console.GET("/orders", handler.ListOrders)
 	console.GET("/orders/stats", handler.GetOrderStats)
 	console.GET("/orders/:order_no", handler.GetOrderDetail)

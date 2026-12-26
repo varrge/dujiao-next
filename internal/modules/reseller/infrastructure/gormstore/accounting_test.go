@@ -39,6 +39,7 @@ func openResellerAccountingRepoTestDB(t *testing.T) *gorm.DB {
 		&resellerdomain.Domain{},
 		&resellerdomain.SiteConfig{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 		&resellerdomain.LedgerEntry{},
 		&resellerdomain.WithdrawRequest{},
 		&resellerdomain.BalanceAccount{},

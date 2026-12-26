@@ -28,6 +28,7 @@ func Migrate(db *gorm.DB) error {
 		&resellerdomain.SiteConfig{},
 		&resellerdomain.ProductSetting{},
 		&resellerdomain.OrderSnapshot{},
+		&resellerdomain.OrderShare{},
 		&resellerdomain.LedgerEntry{},
 		&resellerdomain.WithdrawRequest{},
 		&resellerdomain.BalanceAccount{},

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -39,7 +40,7 @@ func (f fakeBrand) GetSiteURL() (string, error) {
 func TestGetSitemapUsesConfiguredSiteURL(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	gen := &fakeGenerator{xml: "<urlset/>"}
-	handler := NewHandler(gen, fakeBrand{url: "https://shop.example/"})
+	handler := NewHandler(gen, fakeBrand{url: "https://shop.example/"}, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -62,7 +63,7 @@ func TestGetSitemapUsesConfiguredSiteURL(t *testing.T) {
 func TestGetSitemapFallsBackToRequestHost(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	gen := &fakeGenerator{xml: "<urlset/>"}
-	handler := NewHandler(gen, fakeBrand{url: ""})
+	handler := NewHandler(gen, fakeBrand{url: ""}, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -80,7 +81,7 @@ func TestGetSitemapFallsBackToRequestHost(t *testing.T) {
 
 func TestGetSitemapUnavailableWithoutGenerator(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	handler := NewHandler(nil, nil)
+	handler := NewHandler(nil, nil, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -95,7 +96,7 @@ func TestGetSitemapUnavailableWithoutGenerator(t *testing.T) {
 
 func TestGetRobotsFallsBackWhenGeneratorMissing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	handler := NewHandler(nil, nil)
+	handler := NewHandler(nil, nil, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -108,5 +109,29 @@ func TestGetRobotsFallsBackWhenGeneratorMissing(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "User-agent: *") {
 		t.Fatalf("unexpected robots body %q", w.Body.String())
+	}
+}
+
+type fakeTenants struct {
+	tenant resellercontract.TenantContext
+}
+
+func (f fakeTenants) ResolveRequest(context.Context, *http.Request) (resellercontract.TenantContext, error) {
+	return f.tenant, nil
+}
+
+func TestResellerSiteDoesNotExposeMainSiteURL(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tenant := resellercontract.ResellerTenantContext("agent.example", 7, 70, "agent.example")
+	gen := &fakeGenerator{xml: "https://main.example", robots: "Sitemap: https://main.example/sitemap.xml"}
+	handler := NewHandler(gen, fakeBrand{url: "https://main.example"}, fakeTenants{tenant: tenant})
+	for path, serve := range map[string]gin.HandlerFunc{"/sitemap.xml": handler.GetSitemap, "/robots.txt": handler.GetRobots} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, path, nil)
+		serve(c)
+		if strings.Contains(w.Body.String(), "main.example") {
+			t.Fatalf("%s leaked the main site: %s", path, w.Body.String())
+		}
 	}
 }

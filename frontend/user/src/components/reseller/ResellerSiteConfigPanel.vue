@@ -313,29 +313,6 @@
           </Button>
         </div>
       </section>
-
-      <!-- 导航 -->
-      <section class="rounded-2xl border bg-card p-4 sm:p-5">
-          <div class="mb-4 flex items-center gap-3">
-            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Compass class="h-4 w-4" />
-            </span>
-            <div>
-              <h3 class="text-base font-bold text-foreground">{{ t('personalCenter.reseller.siteConfig.fields.navVisibility') }}</h3>
-              <p class="text-xs text-muted-foreground">{{ t('personalCenter.reseller.siteConfig.descriptions.nav') }}</p>
-            </div>
-          </div>
-          <div class="space-y-2.5">
-            <label
-              v-for="key in builtinNavKeys"
-              :key="key"
-              class="flex items-center justify-between rounded-xl border bg-muted/20 px-3 py-2.5 text-sm text-foreground"
-            >
-              <span class="font-medium">{{ t(`personalCenter.reseller.siteConfig.nav.${key}`) }}</span>
-              <Switch v-model="form.nav_config!.builtin[key]" />
-            </label>
-          </div>
-      </section>
         </div>
       </div>
 
@@ -414,7 +391,6 @@ const snapshot = ref<ResellerSiteConfigSnapshotData | null>(null)
 const activeLocale = ref<ResellerLocale>('zh-CN')
 const activeSection = ref('brand')
 const baseline = ref('')
-const builtinNavKeys = ['blog', 'notice', 'about']
 
 const localeLabels: Record<string, string> = { 'zh-CN': '简体', 'zh-TW': '繁體', 'en-US': 'EN' }
 
@@ -513,7 +489,8 @@ const createBlankForm = (): ResellerSiteConfigPayload => ({
     },
     footer_links: [],
     nav_config: {
-        builtin: { blog: true, notice: true, about: true },
+        // 博客、公告、关于页是主站内容，代理站固定不显示
+        builtin: { blog: false, notice: false, about: false },
         custom_items: [],
     },
 })
@@ -567,7 +544,7 @@ const assignForm = (config?: ResellerSiteConfigData) => {
         }
         next.footer_links = normalizeFooterLinksForForm(config.footer_links)
         next.nav_config = {
-            builtin: { blog: true, notice: true, about: true, ...(config.nav_config?.builtin || {}) },
+            builtin: next.nav_config!.builtin,
             custom_items: normalizeFooterLinksForForm(config.nav_config?.custom_items),
         }
     }

@@ -71,6 +71,7 @@ type Store interface {
 // ResellerOrderStore 是创建订单时写入分销快照所需的最小端口。
 type ResellerOrderStore interface {
 	CreateOrderSnapshot(snapshot *resellerdomain.OrderSnapshot) error
+	CreateOrderShares(shares []resellerdomain.OrderShare) error
 }
 
 // Transaction 是已打开事务的订单工作单元。

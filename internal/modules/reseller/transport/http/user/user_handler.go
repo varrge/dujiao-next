@@ -22,6 +22,13 @@ type ManagementService interface {
 	UpdateUserDefaultMarkup(userID uint, value string) (*resellerdomain.Profile, error)
 	ApplyUserReseller(userID uint, input resellermodule.ResellerApplyInput) (*resellerdomain.Profile, error)
 	SubmitUserCustomDomain(userID uint, rawDomain string) (*resellerdomain.Domain, error)
+	ListUserDownlines(userID uint, page, pageSize int, status, keyword string) ([]resellercontract.Downline, int64, error)
+	ApproveUserDownline(ctx context.Context, userID, downlineID uint, supplyMarkup string) (*resellercontract.Downline, error)
+	RejectUserDownline(userID, downlineID uint, reason string) (*resellercontract.Downline, error)
+	DisableUserDownline(userID, downlineID uint, reason string) (*resellercontract.Downline, error)
+	RestoreUserDownline(userID, downlineID uint) (*resellercontract.Downline, error)
+	UpdateUserDownlineSupplyMarkup(userID, downlineID uint, value string) (*resellercontract.Downline, error)
+	AssignUserDownlineSubdomain(ctx context.Context, userID, downlineID uint, subdomain string) (*resellercontract.Downline, error)
 }
 
 type SiteConfigService interface {
@@ -52,6 +59,12 @@ type applyRequest struct {
 
 type customDomainRequest struct {
 	Domain string `json:"domain" binding:"required"`
+}
+
+type downlineRequest struct {
+	Reason              string `json:"reason"`
+	SupplyMarkupPercent string `json:"supply_markup_percent"`
+	Subdomain           string `json:"subdomain"`
 }
 
 type siteConfigRequest struct {
@@ -167,6 +180,86 @@ func (h *UserHandler) SubmitCustomDomain(c *gin.Context) {
 		return
 	}
 	response.Success(c, dto.NewResellerDomainResp(row))
+}
+
+// ListDownlines 查询当前代理的直属下级。
+func (h *UserHandler) ListDownlines(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := ginutil.ParsePagination(c)
+	rows, total, err := h.management.ListUserDownlines(uid, page, pageSize, c.Query("status"), c.Query("keyword"))
+	if err != nil {
+		respondUserManagementError(c, err, "error.user_fetch_failed")
+		return
+	}
+	response.SuccessWithPage(c, dto.NewResellerDownlineRespList(rows), response.BuildPagination(page, pageSize, total))
+}
+
+// ApproveDownline 通过直属下级的申请。
+func (h *UserHandler) ApproveDownline(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.ApproveUserDownline(c.Request.Context(), uid, id, req.SupplyMarkupPercent)
+	})
+}
+
+// RejectDownline 拒绝直属下级的申请。
+func (h *UserHandler) RejectDownline(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.RejectUserDownline(uid, id, req.Reason)
+	})
+}
+
+// DisableDownline 停用直属下级。
+func (h *UserHandler) DisableDownline(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.DisableUserDownline(uid, id, req.Reason)
+	})
+}
+
+// RestoreDownline 恢复自己停用的直属下级。
+func (h *UserHandler) RestoreDownline(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, _ downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.RestoreUserDownline(uid, id)
+	})
+}
+
+// UpdateDownlineSupplyMarkup 调整直属下级的供货加价。
+func (h *UserHandler) UpdateDownlineSupplyMarkup(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.UpdateUserDownlineSupplyMarkup(uid, id, req.SupplyMarkupPercent)
+	})
+}
+
+// AssignDownlineDomain 为直属下级分配店铺子域名。
+func (h *UserHandler) AssignDownlineDomain(c *gin.Context) {
+	h.handleDownlineAction(c, func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error) {
+		return h.management.AssignUserDownlineSubdomain(c.Request.Context(), uid, id, req.Subdomain)
+	})
+}
+
+func (h *UserHandler) handleDownlineAction(c *gin.Context, action func(uid, id uint, req downlineRequest) (*resellercontract.Downline, error)) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	id, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	var req downlineRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+	row, err := action(uid, id, req)
+	if err != nil {
+		respondUserManagementError(c, err, "error.save_failed")
+		return
+	}
+	response.Success(c, dto.NewResellerDownlineResp(*row))
 }
 
 // GetSiteConfig 获取当前用户的分销站点配置。

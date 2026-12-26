@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	productcontract "github.com/dujiao-next/internal/modules/catalog/product/contract"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 
 	resellermodule "github.com/dujiao-next/internal/modules/reseller/application"
@@ -25,6 +27,8 @@ type managementStub struct {
 	domains  []resellerdomain.Domain
 	canApply bool
 	err      error
+
+	downlines []resellercontract.Downline
 }
 
 func (s managementStub) GetUserManagementSnapshot(userID uint) (*resellerdomain.Profile, []resellerdomain.Domain, bool, error) {
@@ -50,6 +54,41 @@ func (s managementStub) SubmitUserCustomDomain(userID uint, rawDomain string) (*
 		return nil, s.err
 	}
 	return &resellerdomain.Domain{Domain: rawDomain}, nil
+}
+
+func (s managementStub) ListUserDownlines(userID uint, page, pageSize int, status, keyword string) ([]resellercontract.Downline, int64, error) {
+	return s.downlines, int64(len(s.downlines)), s.err
+}
+
+func (s managementStub) ApproveUserDownline(ctx context.Context, userID, downlineID uint, supplyMarkup string) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) RejectUserDownline(userID, downlineID uint, reason string) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) DisableUserDownline(userID, downlineID uint, reason string) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) RestoreUserDownline(userID, downlineID uint) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) UpdateUserDownlineSupplyMarkup(userID, downlineID uint, value string) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) AssignUserDownlineSubdomain(ctx context.Context, userID, downlineID uint, subdomain string) (*resellercontract.Downline, error) {
+	return s.downline()
+}
+
+func (s managementStub) downline() (*resellercontract.Downline, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &s.downlines[0], nil
 }
 
 type siteConfigStub struct {
@@ -151,5 +190,40 @@ func TestUserHandlerSiteConfigUpdateAndGet(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"site_name":"Alice Store"`) {
 		t.Fatalf("unexpected get body: %s", recorder.Body.String())
+	}
+}
+
+// 直接上级只该看到下级的联系方式、店铺和供货加价，不该看到结算状态、改价配置或上下级 ID。
+func TestUserHandlerDownlineResponseOnlyExposesDirectRelation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	parentID := uint(3)
+	h := NewUserHandler(managementStub{downlines: []resellercontract.Downline{{
+		Domain:  "b.shop.example",
+		Profile: resellerdomain.Profile{ID: 12, UserID: 40, ParentID: &parentID, Status: resellerdomain.ProfileStatusActive, User: &userdomain.User{ID: 40, Email: "b@example.com"}},
+	}}}, siteConfigStub{}, uploadStub{})
+
+	c, recorder := newUserHandlerTestContext(http.MethodGet, "/api/v1/reseller/downlines", nil, 7)
+	h.ListDownlines(c)
+	body := recorder.Body.String()
+	for _, want := range []string{`"email":"b@example.com"`, `"domain":"b.shop.example"`, `"supply_markup_percent":"0.00"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s in %s", want, body)
+		}
+	}
+	for _, forbidden := range []string{"parent_id", "user_id", "settlement_status", "default_markup_percent", "reviewed_by"} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("response leaked %s: %s", forbidden, body)
+		}
+	}
+}
+
+func TestUserHandlerDownlineActionHidesForeignProfiles(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h := NewUserHandler(managementStub{err: productcontract.ErrNotFound}, siteConfigStub{}, uploadStub{})
+	c, recorder := newUserHandlerTestContext(http.MethodPost, "/api/v1/reseller/downlines/99/disable", []byte(`{"reason":"x"}`), 7)
+	c.Params = gin.Params{{Key: "id", Value: "99"}}
+	h.DisableDownline(c)
+	if !strings.Contains(recorder.Body.String(), `"status_code":404`) {
+		t.Fatalf("expected not found, body=%s", recorder.Body.String())
 	}
 }

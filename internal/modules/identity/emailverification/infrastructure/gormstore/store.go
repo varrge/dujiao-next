@@ -21,9 +21,9 @@ func (store *Store) Create(code *emailverificationdomain.Code) error {
 	return store.db.Create(code).Error
 }
 
-func (store *Store) GetLatest(email, purpose string) (*emailverificationdomain.Code, error) {
+func (store *Store) GetLatest(siteResellerID uint, email, purpose string) (*emailverificationdomain.Code, error) {
 	var record emailverificationdomain.Code
-	if err := store.db.Where("email = ? AND purpose = ? AND deleted_at IS NULL", email, purpose).
+	if err := store.db.Where("site_reseller_id = ? AND email = ? AND purpose = ? AND deleted_at IS NULL", siteResellerID, email, purpose).
 		Order("sent_at desc, id desc").
 		First(&record).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

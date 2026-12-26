@@ -35,6 +35,19 @@ export const resellerAPI = {
     orders: (params?: ResellerOrderListParams) => userApi.get('/reseller/orders', { params }),
     orderStats: (params?: ResellerOrderStatsParams) => userApi.get('/reseller/orders/stats', { params }),
     orderDetail: (orderNo: string) => userApi.get(`/reseller/orders/${encodeURIComponent(orderNo)}`),
+    workbench: () => userApi.get('/reseller/workbench'),
+    members: (params?: any) => userApi.get('/reseller/members', { params }),
+    downlineOrders: (params?: any) => userApi.get('/reseller/downline-orders', { params }),
+    downlines: (params?: any) => userApi.get('/reseller/downlines', { params }),
+    approveDownline: (id: number, supplyMarkupPercent: string) =>
+        userApi.post(`/reseller/downlines/${id}/approve`, { supply_markup_percent: supplyMarkupPercent }),
+    rejectDownline: (id: number, reason: string) => userApi.post(`/reseller/downlines/${id}/reject`, { reason }),
+    disableDownline: (id: number, reason: string) => userApi.post(`/reseller/downlines/${id}/disable`, { reason }),
+    restoreDownline: (id: number) => userApi.post(`/reseller/downlines/${id}/restore`, {}),
+    updateDownlineSupplyMarkup: (id: number, supplyMarkupPercent: string) =>
+        userApi.put(`/reseller/downlines/${id}/supply-markup`, { supply_markup_percent: supplyMarkupPercent }),
+    assignDownlineDomain: (id: number, subdomain: string) =>
+        userApi.put(`/reseller/downlines/${id}/domain`, { subdomain }),
     balanceAccounts: (params?: any) => userApi.get('/reseller/balance-accounts', { params }),
     ledgerEntries: (params?: any) => userApi.get('/reseller/ledger-entries', { params }),
     withdraws: (params?: any) => userApi.get('/reseller/withdraws', { params }),

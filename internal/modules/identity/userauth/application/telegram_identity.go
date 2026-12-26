@@ -35,7 +35,7 @@ func (s *Service) findOrCreateTelegramUser(verified *telegramauthapp.IdentityVer
 		return nil, telegramauthapp.ErrTelegramAuthPayloadInvalid
 	}
 	email := telegramidentity.BuildPlaceholderEmail(verified.ProviderUserID)
-	user, err := s.userRepo.GetByEmail(email)
+	user, err := s.userRepo.GetByEmail(s.siteResellerID, email)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +68,7 @@ func (s *Service) findOrCreateTelegramUser(verified *telegramauthapp.IdentityVer
 
 	now := time.Now()
 	user = &userdomain.User{
+		SiteResellerID:        s.siteResellerID,
 		Email:                 email,
 		PasswordHash:          string(hashedPassword),
 		PasswordSetupRequired: true,
@@ -96,7 +97,7 @@ func (s *Service) getTelegramIdentityByVerifiedID(verified *telegramauthapp.Iden
 	if verified == nil || s.userOAuthIdentityRepo == nil {
 		return nil, telegramauthapp.ErrTelegramAuthConfigInvalid
 	}
-	identity, err := s.userOAuthIdentityRepo.GetByProviderUserID(verified.Provider, verified.ProviderUserID)
+	identity, err := s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, verified.Provider, verified.ProviderUserID)
 	if err != nil || identity != nil {
 		return identity, err
 	}
@@ -105,7 +106,7 @@ func (s *Service) getTelegramIdentityByVerifiedID(verified *telegramauthapp.Iden
 		if alias == "" || alias == verified.ProviderUserID {
 			continue
 		}
-		identity, err = s.userOAuthIdentityRepo.GetByProviderUserID(verified.Provider, alias)
+		identity, err = s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, verified.Provider, alias)
 		if err != nil || identity != nil {
 			return identity, err
 		}
@@ -118,7 +119,7 @@ func (s *Service) canonicalizeTelegramProviderUserID(verified *telegramauthapp.I
 	if verified == nil || identity == nil || identity.ProviderUserID == verified.ProviderUserID {
 		return false, nil
 	}
-	occupied, err := s.userOAuthIdentityRepo.GetByProviderUserID(verified.Provider, verified.ProviderUserID)
+	occupied, err := s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, verified.Provider, verified.ProviderUserID)
 	if err != nil {
 		return false, err
 	}

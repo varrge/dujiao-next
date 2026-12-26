@@ -40,3 +40,15 @@ export const RESELLER_BALANCE_STATUS_NORMAL = 'normal'
 export const RESELLER_BALANCE_STATUS_NEGATIVE_BALANCE = 'negative_balance'
 export const RESELLER_BALANCE_STATUS_FROZEN_REVIEW = 'frozen_review'
 export const RESELLER_BALANCE_STATUS_DISABLED = 'disabled'
+
+export const RESELLER_ORDER_FILTER_STATUSES = [
+  'pending_payment',
+  'paid',
+  'fulfilling',
+  'partially_delivered',
+  'delivered',
+  'completed',
+  'partially_refunded',
+  'refunded',
+  'canceled',
+]

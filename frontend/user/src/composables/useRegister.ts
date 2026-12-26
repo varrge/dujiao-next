@@ -52,9 +52,13 @@ export function useRegister() {
   const registrationEnabled = computed(() => appStore.config?.registration_enabled !== false)
   const emailVerificationEnabled = computed(() => appStore.config?.email_verification_enabled !== false)
   const inviteOnlyEnabled = computed(() => appStore.config?.invite_only_enabled === true)
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
   const loginLink = computed(() => ({
     path: '/auth/login',
-    query: inviteCode.value ? { invite: inviteCode.value } : {},
+    query: {
+      ...(inviteCode.value ? { invite: inviteCode.value } : {}),
+      ...(redirect ? { redirect } : {}),
+    },
   }))
   const emailDomainAllowlistEnabled = computed(() => appStore.config?.email_domain_allowlist_enabled === true)
   const allowedEmailDomains = computed(() => {
@@ -228,7 +232,7 @@ export function useRegister() {
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
       })
-      router.push('/me/orders')
+      router.push(redirect || '/me/orders')
     } catch (err: any) {
       error.value = err.message || t('auth.register.errors.registerFailed')
     }

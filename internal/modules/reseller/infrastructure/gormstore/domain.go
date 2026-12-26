@@ -152,6 +152,27 @@ func (r *Store) ListDomainsByResellerID(resellerID uint) ([]resellerdomain.Domai
 	return rows, nil
 }
 
+// ListPrimaryDomains 返回每个代理当前可访问的店铺域名，优先主域名。
+func (r *Store) ListPrimaryDomains(resellerIDs []uint) (map[uint]string, error) {
+	result := make(map[uint]string, len(resellerIDs))
+	if len(resellerIDs) == 0 {
+		return result, nil
+	}
+	rows := make([]resellerdomain.Domain, 0)
+	if err := r.db.Where("reseller_id IN ? AND status = ? AND verification_status = ? AND deleted_at IS NULL",
+		resellerIDs, resellerdomain.DomainStatusActive, resellerdomain.DomainVerificationVerified).
+		Order("is_primary DESC, id ASC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if _, ok := result[row.ResellerID]; !ok {
+			result[row.ResellerID] = row.Domain
+		}
+	}
+	return result, nil
+}
+
 // ListDomains 分页列出分销商域名。
 func (r *Store) ListDomains(filter resellercontract.DomainListFilter) ([]resellerdomain.Domain, int64, error) {
 	rows := make([]resellerdomain.Domain, 0)

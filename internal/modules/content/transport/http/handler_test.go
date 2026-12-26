@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	contentcontract "github.com/dujiao-next/internal/modules/content/contract"
 	contentdomain "github.com/dujiao-next/internal/modules/content/domain"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,6 +42,35 @@ func TestPublicHandlerPassesRequestContextToUseCase(t *testing.T) {
 	}
 	if posts.receivedQuery.Type != "blog" || posts.receivedQuery.Page != 2 || posts.receivedQuery.PageSize != 5 {
 		t.Fatalf("query mapping mismatch: %#v", posts.receivedQuery)
+	}
+}
+
+// 用例依赖全部传 nil：代理站请求若仍去查主站内容会直接 panic。
+func TestPublicHandlerServesNoMainSiteContentOnResellerSite(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+
+	handler := NewPublicHandler(nil, nil, nil)
+	router := gin.New()
+	router.GET("/posts", handler.GetPosts)
+	router.GET("/posts/:slug", handler.GetPostBySlug)
+	router.GET("/banners", handler.GetPublicBanners)
+	router.GET("/post-categories", handler.GetPostCategories)
+
+	tenant := resellercontract.ResellerTenantContext("shop.example.test", 7, 70, "shop.example.test")
+	for path, want := range map[string]string{
+		"/posts":           `"data":[]`,
+		"/posts/hello":     `"status_code":404`,
+		"/banners":         `"data":[]`,
+		"/post-categories": `"data":[]`,
+	} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request = request.WithContext(resellercontract.WithTenantContext(request.Context(), tenant))
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if !strings.Contains(response.Body.String(), want) {
+			t.Fatalf("%s = %s, want %s", path, response.Body.String(), want)
+		}
 	}
 }
 

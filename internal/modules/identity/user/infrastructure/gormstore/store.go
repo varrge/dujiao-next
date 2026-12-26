@@ -23,10 +23,10 @@ func New(db *gorm.DB) *Store {
 	return &Store{db: db}
 }
 
-// GetByEmail 根据邮箱获取用户
-func (r *Store) GetByEmail(email string) (*userdomain.User, error) {
+// GetByEmail 在指定站点内根据邮箱获取用户
+func (r *Store) GetByEmail(siteResellerID uint, email string) (*userdomain.User, error) {
 	var user userdomain.User
-	if err := r.db.Where("email = ? AND deleted_at IS NULL", email).First(&user).Error; err != nil {
+	if err := r.db.Where("site_reseller_id = ? AND email = ? AND deleted_at IS NULL", siteResellerID, email).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

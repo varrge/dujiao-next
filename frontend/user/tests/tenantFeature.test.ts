@@ -8,6 +8,7 @@ const sections = [
   { key: 'affiliate' },
   { key: 'reseller' },
   { key: 'wallet' },
+  { key: 'api' },
 ]
 
 test('main site exposes affiliate entry and reseller console for reseller owners', () => {
@@ -15,18 +16,18 @@ test('main site exposes affiliate entry and reseller console for reseller owners
     isResellerTenant: false,
     canAccessResellerConsole: true,
   })
-  assert.deepEqual(visible.map((item) => item.key), ['overview', 'orders', 'affiliate', 'reseller', 'wallet'])
+  assert.deepEqual(visible.map((item) => item.key), ['overview', 'orders', 'affiliate', 'reseller', 'wallet', 'api'])
 })
 
-test('reseller subsite hides affiliate entry', () => {
+test('agent store keeps its own agent center but hides main-site features', () => {
   const visible = filterVisiblePersonalSections(sections, {
     isResellerTenant: true,
-    canAccessResellerConsole: false,
+    canAccessResellerConsole: true,
   })
-  assert.deepEqual(visible.map((item) => item.key), ['overview', 'orders', 'wallet'])
+  assert.deepEqual(visible.map((item) => item.key), ['overview', 'orders', 'reseller', 'wallet'])
 })
 
-test('non-reseller users never see the reseller console entry', () => {
+test('agent center stays hidden until it is accessible', () => {
   const visible = filterVisiblePersonalSections(sections, {
     isResellerTenant: false,
     canAccessResellerConsole: false,

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	resellermodule "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/response"
@@ -26,6 +27,18 @@ func (s orderServiceStub) GetUserOrderDetail(userID uint, orderNo string) (*rese
 
 func (s orderServiceStub) StatsUserOrders(userID uint, input resellermodule.OrderListInput) (resellermodule.OrderStats, error) {
 	return resellermodule.OrderStats{}, s.err
+}
+
+func (s orderServiceStub) ListUserDownlineOrders(userID, downlineID uint, input resellermodule.OrderListInput) ([]resellermodule.DownlineOrder, int64, error) {
+	return nil, 0, s.err
+}
+
+func (s orderServiceStub) GetUserWorkbench(userID uint, now time.Time) (resellermodule.Workbench, error) {
+	return resellermodule.Workbench{}, s.err
+}
+
+func (s orderServiceStub) ListUserMembers(userID uint, page, pageSize int) ([]resellermodule.Member, int64, error) {
+	return nil, 0, s.err
 }
 
 func TestUserOrderHandlerMapsOrderNotFound(t *testing.T) {

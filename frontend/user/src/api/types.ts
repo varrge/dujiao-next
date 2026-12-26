@@ -468,6 +468,65 @@ export interface ResellerOrderStatsData {
     by_currency: Record<string, number>
 }
 
+export interface ResellerDownlineData {
+    id: number
+    email: string
+    display_name: string
+    status: string
+    apply_reason?: string
+    reject_reason?: string
+    supply_markup_percent: string
+    domain: string
+    created_at: string
+}
+
+export interface ResellerDownlineOrderItemData {
+    title: Record<string, string>
+    sku_snapshot: Record<string, unknown>
+    quantity: number
+    cost_unit_amount: string
+    supply_unit_amount: string
+    profit_amount: string
+}
+
+export interface ResellerDownlineOrderData {
+    order_no: string
+    status: string
+    currency: string
+    downline_id: number
+    downline_label: string
+    cost_amount: string
+    supply_amount: string
+    profit_amount: string
+    profit_status: string
+    items: ResellerDownlineOrderItemData[]
+    created_at: string
+    paid_at?: string | null
+}
+
+export interface ResellerMemberData {
+    email: string
+    display_name: string
+    created_at: string
+}
+
+export interface ResellerWorkbenchTotalsData {
+    currency: string
+    orders: number
+    revenue: string
+    commission: string
+}
+
+export interface ResellerWorkbenchData {
+    store_domain: string
+    today: ResellerWorkbenchTotalsData[]
+    total: ResellerWorkbenchTotalsData[]
+    pending_shipments: number
+    active_downlines: number
+    pending_downlines: number
+    members: number
+}
+
 export interface ResellerWithdrawApplyPayload {
     amount: string
     currency: string

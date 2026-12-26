@@ -1,5 +1,5 @@
 <template>
-  <Badge variant="outline" :class="cn('gap-1.5 font-semibold', toneClass)">
+  <Badge variant="outline" :class="cn('shrink-0 gap-1.5 whitespace-nowrap font-semibold', toneClass)">
     <span v-if="dot" class="h-1.5 w-1.5 rounded-full" :class="dotClass"></span>
     <slot>{{ label }}</slot>
   </Badge>

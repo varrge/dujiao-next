@@ -549,6 +549,7 @@ export interface AdminOrderRefund {
 // --- User ---
 export interface AdminUser {
   id: number
+  site_reseller_id?: number
   email: string
   display_name: string
   nickname?: string
@@ -868,6 +869,8 @@ export interface AdminResellerProfileRef {
 export interface AdminResellerProfile {
   id: number
   user_id: number
+  parent_id?: number
+  supply_markup_percent: string
   status: string
   apply_reason?: string
   reject_reason?: string
@@ -1038,11 +1041,13 @@ export interface AdminResellerProductSettingPreviewData {
 }
 
 export interface AdminResellerProfileApprovePayload {
+  supply_markup_percent?: string
   default_markup_percent?: string
   max_markup_percent?: string
 }
 
 export interface AdminResellerProfileUpdatePayload {
+  supply_markup_percent?: string
   default_markup_percent?: string
   max_markup_percent?: string
   settlement_status?: string

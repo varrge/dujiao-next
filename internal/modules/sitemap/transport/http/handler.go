@@ -2,9 +2,11 @@ package sitemaphttp
 
 import (
 	"context"
+	"net/http"
 	"strings"
 
 	"github.com/dujiao-next/internal/logger"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 
 	"github.com/gin-gonic/gin"
 )
@@ -20,20 +22,40 @@ type SiteBrandReader interface {
 	GetSiteURL() (string, error)
 }
 
+// TenantResolver 识别请求属于主站还是代理站。
+type TenantResolver interface {
+	ResolveRequest(ctx context.Context, req *http.Request) (resellercontract.TenantContext, error)
+}
+
 // Handler 处理 SEO 静态资源请求。
 type Handler struct {
 	sitemap Generator
 	brand   SiteBrandReader
+	tenants TenantResolver
 }
 
-func NewHandler(sitemap Generator, brand SiteBrandReader) *Handler {
-	return &Handler{sitemap: sitemap, brand: brand}
+func NewHandler(sitemap Generator, brand SiteBrandReader, tenants TenantResolver) *Handler {
+	return &Handler{sitemap: sitemap, brand: brand, tenants: tenants}
+}
+
+// servesMainSite 判断请求是否来自主站；站点地图里全是主站地址，不能在其他域名上输出。
+func (h *Handler) servesMainSite(c *gin.Context) bool {
+	if h.tenants == nil {
+		return true
+	}
+	tenant, err := h.tenants.ResolveRequest(c.Request.Context(), c.Request)
+	return err == nil && tenant.IsMain
 }
 
 // GetSitemap GET /sitemap.xml
 func (h *Handler) GetSitemap(c *gin.Context) {
 	if h == nil || h.sitemap == nil {
 		c.String(503, "sitemap service unavailable")
+		return
+	}
+
+	if !h.servesMainSite(c) {
+		c.String(404, "not found")
 		return
 	}
 
@@ -53,7 +75,7 @@ func (h *Handler) GetSitemap(c *gin.Context) {
 func (h *Handler) GetRobots(c *gin.Context) {
 	baseURL := ""
 	body := "User-agent: *\nDisallow:\n"
-	if h != nil && h.sitemap != nil {
+	if h != nil && h.sitemap != nil && h.servesMainSite(c) {
 		baseURL = h.resolveBaseURL(c)
 		body = h.sitemap.GenerateRobots(baseURL)
 	}

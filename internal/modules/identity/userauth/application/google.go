@@ -87,6 +87,7 @@ func (s *Service) loginVerifiedGoogle(ctx context.Context, verified *googleautha
 		// changes before the locked recheck, the transaction rolls back and this
 		// lookup is retried once.
 		identityBefore, lookupErr := s.userOAuthIdentityRepo.GetByProviderUserID(
+			s.siteResellerID,
 			constants.UserOAuthProviderGoogle,
 			verified.Sub,
 		)
@@ -98,7 +99,7 @@ func (s *Service) loginVerifiedGoogle(ctx context.Context, verified *googleautha
 		var registration registrationPolicy
 		registrationLoaded := false
 		if identityBefore == nil {
-			userBefore, lookupErr = s.userRepo.GetByEmail(verified.Email)
+			userBefore, lookupErr = s.userRepo.GetByEmail(s.siteResellerID, verified.Email)
 			if lookupErr != nil {
 				return nil, lookupErr
 			}
@@ -131,6 +132,7 @@ func (s *Service) loginVerifiedGoogle(ctx context.Context, verified *googleautha
 			// arbitrary persistence failures (including injected identity
 			// failures) are returned and the transaction has rolled back.
 			occupied, occupiedErr := s.userOAuthIdentityRepo.GetByProviderUserID(
+				s.siteResellerID,
 				constants.UserOAuthProviderGoogle,
 				verified.Sub,
 			)
@@ -141,7 +143,7 @@ func (s *Service) loginVerifiedGoogle(ctx context.Context, verified *googleautha
 			// transaction commits. For two different Google subjects claiming
 			// the same authoritative email, translate that race to the stable
 			// already-bound contract instead of leaking a raw database error.
-			emailUser, emailErr := s.userRepo.GetByEmail(verified.Email)
+			emailUser, emailErr := s.userRepo.GetByEmail(s.siteResellerID, verified.Email)
 			if emailErr == nil && emailUser != nil {
 				current, identityErr := s.userOAuthIdentityRepo.GetByUserProvider(
 					emailUser.ID,
@@ -190,7 +192,7 @@ func (s *Service) loginGoogleTransaction(
 			if err != nil {
 				return err
 			}
-			identity, err := tx.GetIdentityByProviderUserID(constants.UserOAuthProviderGoogle, verified.Sub)
+			identity, err := tx.GetIdentityByProviderUserID(s.siteResellerID, constants.UserOAuthProviderGoogle, verified.Sub)
 			if err != nil {
 				return err
 			}
@@ -209,11 +211,11 @@ func (s *Service) loginGoogleTransaction(
 		// identity only after this point keeps the same lock order as bind and
 		// unbind. If an identity appeared after the pre-read, retry from a new
 		// user-first transaction based on its mapped user ID.
-		user, err := tx.GetUserByEmail(verified.Email)
+		user, err := tx.GetUserByEmail(s.siteResellerID, verified.Email)
 		if err != nil {
 			return err
 		}
-		identity, err := tx.GetIdentityByProviderUserID(constants.UserOAuthProviderGoogle, verified.Sub)
+		identity, err := tx.GetIdentityByProviderUserID(s.siteResellerID, constants.UserOAuthProviderGoogle, verified.Sub)
 		if err != nil {
 			return err
 		}
@@ -256,7 +258,7 @@ func (s *Service) loginGoogleTransaction(
 			if err = settingsapp.CheckRegistrationEmailDomainAllowed(verified.Email, registration.EmailDomain); err != nil {
 				return err
 			}
-			user, err = newGoogleUser(verified)
+			user, err = s.newGoogleUser(verified)
 			if err != nil {
 				return err
 			}
@@ -276,6 +278,7 @@ func (s *Service) loginGoogleTransaction(
 		if current == nil {
 			now := time.Now()
 			current = &externalidentitydomain.Identity{
+				SiteResellerID: s.siteResellerID,
 				UserID:         user.ID,
 				Provider:       constants.UserOAuthProviderGoogle,
 				ProviderUserID: verified.Sub,
@@ -314,7 +317,7 @@ func activeTransactionUser(tx AuthTransaction, userID uint) (*userdomain.User, e
 	return user, nil
 }
 
-func newGoogleUser(verified *googleauthapp.VerifiedIdentity) (*userdomain.User, error) {
+func (s *Service) newGoogleUser(verified *googleauthapp.VerifiedIdentity) (*userdomain.User, error) {
 	passwordHash, err := generateGooglePlaceholderPassword()
 	if err != nil {
 		return nil, err
@@ -325,6 +328,7 @@ func newGoogleUser(verified *googleauthapp.VerifiedIdentity) (*userdomain.User, 
 		displayName = resolveNicknameFromEmail(verified.Email)
 	}
 	return &userdomain.User{
+		SiteResellerID:        s.siteResellerID,
 		Email:                 verified.Email,
 		PasswordHash:          passwordHash,
 		PasswordSetupRequired: true,
@@ -389,7 +393,7 @@ func (s *Service) bindVerifiedGoogle(
 			return txErr
 		}
 
-		occupied, txErr := tx.GetIdentityByProviderUserID(constants.UserOAuthProviderGoogle, verified.Sub)
+		occupied, txErr := tx.GetIdentityByProviderUserID(s.siteResellerID, constants.UserOAuthProviderGoogle, verified.Sub)
 		if txErr != nil {
 			return txErr
 		}
@@ -407,6 +411,7 @@ func (s *Service) bindVerifiedGoogle(
 		if current == nil {
 			now := time.Now()
 			current = &externalidentitydomain.Identity{
+				SiteResellerID: s.siteResellerID,
 				UserID:         userID,
 				Provider:       constants.UserOAuthProviderGoogle,
 				ProviderUserID: verified.Sub,
@@ -426,7 +431,7 @@ func (s *Service) bindVerifiedGoogle(
 	})
 	if err != nil {
 		// Translate database uniqueness races into stable application errors.
-		occupied, occupiedErr := s.userOAuthIdentityRepo.GetByProviderUserID(constants.UserOAuthProviderGoogle, verified.Sub)
+		occupied, occupiedErr := s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, constants.UserOAuthProviderGoogle, verified.Sub)
 		if occupiedErr == nil && occupied != nil && occupied.UserID != userID {
 			return nil, ErrUserOAuthIdentityExists
 		}

@@ -32,6 +32,13 @@ func (r *Store) ListProductsWithSettings(filter resellercontract.ProductSettingL
 		query = query.Where("products.is_active = ?", true)
 		query = query.Where("EXISTS (SELECT 1 FROM categories c WHERE c.id = products.category_id AND c.is_active = ? AND c.deleted_at IS NULL)", true)
 	}
+	hiddenIDs, err := r.listProductIDsHiddenBy(filter.UplineIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(hiddenIDs) > 0 {
+		query = query.Where("products.id NOT IN ?", hiddenIDs)
+	}
 	if filter.CategoryID > 0 {
 		query = query.Where("products.category_id = ?", filter.CategoryID)
 	}

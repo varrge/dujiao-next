@@ -3,6 +3,7 @@ package presenter
 import (
 	"time"
 
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
@@ -86,6 +87,19 @@ type ResellerDomainResp struct {
 	VerifiedAt         *time.Time `json:"verified_at,omitempty"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
+}
+
+// ResellerDownlineResp 是直接上级能看到的下级资料。
+type ResellerDownlineResp struct {
+	ID                  uint      `json:"id"`
+	Email               string    `json:"email"`
+	DisplayName         string    `json:"display_name"`
+	Status              string    `json:"status"`
+	ApplyReason         string    `json:"apply_reason,omitempty"`
+	RejectReason        string    `json:"reject_reason,omitempty"`
+	SupplyMarkupPercent string    `json:"supply_markup_percent"`
+	Domain              string    `json:"domain"`
+	CreatedAt           time.Time `json:"created_at"`
 }
 
 type ResellerManagementSnapshotResp struct {
@@ -281,6 +295,31 @@ func NewResellerDomainRespList(rows []resellerdomain.Domain) []ResellerDomainRes
 	result := make([]ResellerDomainResp, 0, len(rows))
 	for i := range rows {
 		result = append(result, NewResellerDomainResp(&rows[i]))
+	}
+	return result
+}
+
+func NewResellerDownlineResp(row resellercontract.Downline) ResellerDownlineResp {
+	resp := ResellerDownlineResp{
+		ID:                  row.Profile.ID,
+		Status:              row.Profile.Status,
+		ApplyReason:         row.Profile.ApplyReason,
+		RejectReason:        row.Profile.RejectReason,
+		SupplyMarkupPercent: row.Profile.SupplyMarkupPercent.String(),
+		Domain:              row.Domain,
+		CreatedAt:           row.Profile.CreatedAt,
+	}
+	if row.Profile.User != nil {
+		resp.Email = row.Profile.User.Email
+		resp.DisplayName = row.Profile.User.DisplayName
+	}
+	return resp
+}
+
+func NewResellerDownlineRespList(rows []resellercontract.Downline) []ResellerDownlineResp {
+	result := make([]ResellerDownlineResp, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, NewResellerDownlineResp(row))
 	}
 	return result
 }

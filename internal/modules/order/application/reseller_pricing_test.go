@@ -20,6 +20,8 @@ import (
 
 type resellerPricingRepoStub struct {
 	profile         *resellerdomain.Profile
+	uplines         resellercontract.ProfileChain
+	uplineUnlisted  []resellerdomain.ProductSetting
 	settings        []resellerdomain.ProductSetting
 	related         map[uint]bool
 	profileQueries  int
@@ -27,13 +29,16 @@ type resellerPricingRepoStub struct {
 	relatedQueries  int
 }
 
-func (r *resellerPricingRepoStub) GetProfileByID(id uint) (*resellerdomain.Profile, error) {
+func (r *resellerPricingRepoStub) GetProfileChain(id uint) (resellercontract.ProfileChain, error) {
 	r.profileQueries++
 	if r.profile == nil || r.profile.ID != id {
 		return nil, nil
 	}
-	profile := *r.profile
-	return &profile, nil
+	return append(resellercontract.ProfileChain{*r.profile}, r.uplines...), nil
+}
+
+func (r *resellerPricingRepoStub) ListUnlistedSettings(resellerIDs, productIDs []uint) ([]resellerdomain.ProductSetting, error) {
+	return r.uplineUnlisted, nil
 }
 
 func (r *resellerPricingRepoStub) ListProductSettingsForPricing(resellerID uint, productIDs []uint, skuIDs []uint) ([]resellerdomain.ProductSetting, error) {

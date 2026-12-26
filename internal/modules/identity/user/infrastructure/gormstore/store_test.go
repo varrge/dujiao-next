@@ -152,7 +152,7 @@ func TestStoreSoftDeleteExcludesUserFromReadsListsAndMutations(t *testing.T) {
 	if byID != nil {
 		t.Fatalf("deleted user returned by id: %#v", byID)
 	}
-	byEmail, err := store.GetByEmail(user.Email)
+	byEmail, err := store.GetByEmail(0, user.Email)
 	if err != nil {
 		t.Fatalf("get by email: %v", err)
 	}

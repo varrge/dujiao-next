@@ -54,6 +54,7 @@ func NewAdminManagementHandler(management AdminManagementService, directory Prof
 }
 
 type profileApproveRequest struct {
+	SupplyMarkupPercent  string `json:"supply_markup_percent"`
 	DefaultMarkupPercent string `json:"default_markup_percent"`
 	MaxMarkupPercent     string `json:"max_markup_percent"`
 }
@@ -63,10 +64,11 @@ type profileReasonRequest struct {
 }
 
 type profileUpdateRequest struct {
-	DefaultMarkupPercent string `json:"default_markup_percent"`
-	MaxMarkupPercent     string `json:"max_markup_percent"`
-	SettlementStatus     string `json:"settlement_status"`
-	Reason               string `json:"reason"`
+	SupplyMarkupPercent  *string `json:"supply_markup_percent"`
+	DefaultMarkupPercent string  `json:"default_markup_percent"`
+	MaxMarkupPercent     string  `json:"max_markup_percent"`
+	SettlementStatus     string  `json:"settlement_status"`
+	Reason               string  `json:"reason"`
 }
 
 type systemDomainRequest struct {
@@ -78,10 +80,12 @@ type systemDomainRequest struct {
 func (h *AdminManagementHandler) ListProfiles(c *gin.Context) {
 	page, pageSize := ginutil.ParsePagination(c)
 	userID, _ := ginutil.ParseQueryUint(c.Query("user_id"), false)
+	parentID, _ := ginutil.ParseQueryUint(c.Query("parent_id"), false)
 	rows, total, err := h.directory.ListProfiles(resellercontract.ProfileListFilter{
 		Page:             page,
 		PageSize:         pageSize,
 		UserID:           userID,
+		ParentID:         parentID,
 		Status:           strings.TrimSpace(c.Query("status")),
 		SettlementStatus: strings.TrimSpace(c.Query("settlement_status")),
 		Keyword:          strings.TrimSpace(c.Query("keyword")),
@@ -146,7 +150,13 @@ func (h *AdminManagementHandler) ApproveProfile(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
+	supplyMarkup, err := parseOptionalDecimal(req.SupplyMarkupPercent)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
 	result, err := h.management.ApproveProfile(c.Request.Context(), adminID, id, resellermodule.ResellerApproveInput{
+		SupplyMarkupPercent:  supplyMarkup,
 		DefaultMarkupPercent: defaultMarkup,
 		MaxMarkupPercent:     maxMarkup,
 	})
@@ -192,7 +202,17 @@ func (h *AdminManagementHandler) UpdateProfile(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
 		return
 	}
+	var supplyMarkup *decimal.Decimal
+	if req.SupplyMarkupPercent != nil {
+		value, err := parseOptionalDecimal(*req.SupplyMarkupPercent)
+		if err != nil {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+			return
+		}
+		supplyMarkup = &value
+	}
 	row, err := h.management.UpdateProfileOperationalConfig(adminID, id, resellermodule.ResellerProfileUpdateInput{
+		SupplyMarkupPercent:  supplyMarkup,
 		DefaultMarkupPercent: defaultMarkup,
 		MaxMarkupPercent:     maxMarkup,
 		SettlementStatus:     req.SettlementStatus,
@@ -205,6 +225,7 @@ func (h *AdminManagementHandler) UpdateProfile(c *gin.Context) {
 	h.recordAudit(c, "reseller_profile_update", "/admin/resellers/profiles/:id", gin.H{
 		"profile_id":             id,
 		"reseller_id":            id,
+		"supply_markup_percent":  row.SupplyMarkupPercent.String(),
 		"default_markup_percent": row.DefaultMarkupPercent.String(),
 		"max_markup_percent":     row.MaxMarkupPercent.String(),
 		"settlement_status":      row.SettlementStatus,

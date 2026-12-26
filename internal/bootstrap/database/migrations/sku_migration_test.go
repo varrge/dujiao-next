@@ -11,6 +11,7 @@ import (
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	cartdomain "github.com/dujiao-next/internal/modules/cart/domain"
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
+	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -414,6 +415,7 @@ func TestAutoMigrateOwnsResellerSchemaAndCrossModuleConstraints(t *testing.T) {
 		"reseller_site_configs",
 		"reseller_product_settings",
 		"reseller_order_snapshots",
+		"reseller_order_shares",
 		"reseller_ledger_entries",
 		"reseller_withdraw_requests",
 		"reseller_balance_accounts",
@@ -450,6 +452,44 @@ func TestAutoMigrateOwnsResellerSchemaAndCrossModuleConstraints(t *testing.T) {
 	}
 	if db.Migrator().HasConstraint(&procurementdomain.Order{}, supersededProcurementOrderForeignKeyConstraint) {
 		t.Errorf("central AutoMigrate retained superseded procurement constraint %s", supersededProcurementOrderForeignKeyConstraint)
+	}
+}
+
+// 旧库的邮箱、第三方账号是全平台唯一；升级后要改为按站点唯一，且原有账号归主站。
+func TestAutoMigrateScopesAccountUniquenessToSite(t *testing.T) {
+	db := setupRegistryMigrationTestDB(t)
+	if err := AutoMigrate(); err != nil {
+		t.Fatalf("auto migrate failed: %v", err)
+	}
+	for _, statement := range []string{
+		"CREATE UNIQUE INDEX idx_users_email ON users(email)",
+		"CREATE UNIQUE INDEX idx_provider_user ON user_oauth_identities(provider, provider_user_id)",
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatalf("restore previous schema failed: %v", err)
+		}
+	}
+	existing := userdomain.User{Email: "old@example.com", PasswordHash: "x"}
+	if err := db.Create(&existing).Error; err != nil {
+		t.Fatalf("create existing user failed: %v", err)
+	}
+	if err := AutoMigrate(); err != nil {
+		t.Fatalf("upgrade failed: %v", err)
+	}
+	if err := db.First(&existing, existing.ID).Error; err != nil || existing.SiteResellerID != 0 {
+		t.Fatalf("existing account must stay on the main site, got site=%d err=%v", existing.SiteResellerID, err)
+	}
+	if err := db.Create(&userdomain.User{SiteResellerID: 7, Email: "old@example.com", PasswordHash: "x"}).Error; err != nil {
+		t.Fatalf("same email must be allowed on another site: %v", err)
+	}
+	if err := db.Create(&userdomain.User{SiteResellerID: 7, Email: "old@example.com", PasswordHash: "x"}).Error; err == nil {
+		t.Fatalf("same email must stay unique within one site")
+	}
+	for i, siteID := range []uint{0, 7} {
+		identity := externalidentitydomain.Identity{SiteResellerID: siteID, UserID: uint(i + 1), Provider: "telegram", ProviderUserID: "1001"}
+		if err := db.Create(&identity).Error; err != nil {
+			t.Fatalf("same external account must be allowed on site %d: %v", siteID, err)
+		}
 	}
 }
 

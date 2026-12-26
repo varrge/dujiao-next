@@ -78,6 +78,8 @@ func (r *Store) ListDueLedgerScopes(now time.Time) ([]resellercontract.LedgerSco
 		Where("status = ? AND available_at IS NOT NULL AND available_at <= ? AND deleted_at IS NULL", resellerdomain.LedgerStatusPendingConfirm, now).
 		Group("reseller_id, currency").
 		Select("reseller_id, currency").
+		// 与订单分账一致，由下级到上级加锁，避免 PostgreSQL 上互相等待。
+		Order("reseller_id DESC, currency ASC").
 		Scan(&scopes).Error
 	if err != nil {
 		return nil, err
@@ -133,15 +135,15 @@ func (r *Store) SumLedgerAmount(resellerID uint, currency string, statuses []str
 	return total.Round(2), nil
 }
 
-// SumLedgerAmountByOrderAndType 汇总指定订单、指定类型的流水金额（含正负号），用于退款扣减的累计上限保护。
-func (r *Store) SumLedgerAmountByOrderAndType(orderID uint, ledgerType string) (decimal.Decimal, error) {
+// SumLedgerAmountByOrderAndType 汇总某代理在指定订单、指定类型下的流水金额（含正负号），用于退款扣减的累计上限保护。
+func (r *Store) SumLedgerAmountByOrderAndType(orderID, resellerID uint, ledgerType string) (decimal.Decimal, error) {
 	ledgerType = strings.TrimSpace(ledgerType)
-	if orderID == 0 || ledgerType == "" {
+	if orderID == 0 || resellerID == 0 || ledgerType == "" {
 		return decimal.Zero, nil
 	}
 	var total decimal.Decimal
 	err := r.db.Model(&resellerdomain.LedgerEntry{}).
-		Where("order_id = ? AND type = ? AND deleted_at IS NULL", orderID, ledgerType).
+		Where("order_id = ? AND reseller_id = ? AND type = ? AND deleted_at IS NULL", orderID, resellerID, ledgerType).
 		Select("COALESCE(SUM(amount), 0)").
 		Scan(&total).Error
 	if err != nil {

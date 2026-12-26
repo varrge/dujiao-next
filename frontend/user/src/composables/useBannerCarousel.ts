@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { bannerAPI } from '../api'
+import { useAppStore } from '../stores/app'
 import { getImageUrl } from '../utils/image'
 import { useLocalized } from './useProduct'
 
@@ -9,9 +10,11 @@ export function useBannerCarousel() {
   const router = useRouter()
   const { t } = useI18n()
   const { getLocalizedText } = useLocalized()
+  const appStore = useAppStore()
 
   const banners = ref<any[]>([])
-  const bannerLoading = ref(true)
+  // Banner 由主站维护，代理站没有，不显示首屏占位
+  const bannerLoading = ref(!appStore.isResellerTenant)
   const currentBannerIndex = ref(0)
   let heroAutoPlayTimer: ReturnType<typeof setInterval> | null = null
 
@@ -134,6 +137,7 @@ export function useBannerCarousel() {
   }
 
   const loadBanners = async () => {
+    if (appStore.isResellerTenant) return
     bannerLoading.value = true
     try {
       const response = await bannerAPI.list({ position: 'home_hero', limit: 5 })

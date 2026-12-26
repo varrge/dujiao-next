@@ -93,10 +93,13 @@ export function useLogin() {
   const googleRedirectAvailable = googleIdentityUXMode === 'popup' || googleRedirectLoginURI !== ''
   const registrationEnabled = computed(() => appStore.config?.registration_enabled !== false)
   const inviteOnlyEnabled = computed(() => appStore.config?.invite_only_enabled === true)
-  // 透传 ?invite=，方便站长分发的邀请链接在登录/注册间切换时不丢失
+  // 透传 ?invite= 和 ?redirect=，方便分发的邀请链接在登录/注册间切换时不丢失
   const registerLink = computed(() => ({
     path: '/auth/register',
-    query: typeof route.query.invite === 'string' ? { invite: route.query.invite } : {},
+    query: {
+      ...(typeof route.query.invite === 'string' ? { invite: route.query.invite } : {}),
+      ...(typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {}),
+    },
   }))
   const emailVerificationEnabled = computed(() => appStore.config?.email_verification_enabled !== false)
   const isTelegramUrlEnv = isTelegramUrlEnvironment()

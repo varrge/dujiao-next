@@ -27,7 +27,8 @@ type ResellerPricingResolver struct {
 }
 
 type resellerPricingStore interface {
-	GetProfileByID(id uint) (*resellerdomain.Profile, error)
+	GetProfileChain(resellerID uint) (resellercontract.ProfileChain, error)
+	ListUnlistedSettings(resellerIDs, productIDs []uint) ([]resellerdomain.ProductSetting, error)
 	ListProductSettingsForPricing(resellerID uint, productIDs, skuIDs []uint) ([]resellerdomain.ProductSetting, error)
 	IsActiveRelatedAccount(resellerID, userID uint) (bool, error)
 }
@@ -43,12 +44,13 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 	if r == nil || r.repo == nil || result == nil || tenant.ResellerID == nil {
 		return nil, ErrResellerProductNotListed
 	}
-	profile, err := r.loadActiveProfile(*tenant.ResellerID)
+	chain, err := r.loadSellableChain(*tenant.ResellerID)
 	if err != nil {
 		return nil, err
 	}
+	profile := chain.Profile()
 	productIDs, skuIDs := collectOrderPlanIDs(result.Plans)
-	settings, err := r.repo.ListProductSettingsForPricing(*tenant.ResellerID, productIDs, skuIDs)
+	settings, err := r.loadSettings(chain, productIDs, skuIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +64,10 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 		BuyerUserID:    buyerUserID,
 		ProfitEligible: true,
 		Items:          make([]resellercontract.OrderPricingItem, 0, len(result.Plans)),
+		Shares:         make([]resellercontract.OrderPricingShare, 0, len(chain)),
+	}
+	for i, upline := range chain.Uplines() {
+		ctx.Shares = append(ctx.Shares, resellercontract.OrderPricingShare{ResellerID: upline.ID, DownlineID: chain[i].ID})
 	}
 
 	for i := range result.Plans {
@@ -78,7 +84,9 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 			return nil, ErrResellerProductNotListed
 		}
 
-		baseUnit := plan.SKU.PriceAmount.Decimal.Round(2)
+		// 拿货价是上级给的价，沿上级线逐级加价得到，不直接用主站售价。
+		unitCosts := chain.UnitCosts(plan.SKU.PriceAmount.Decimal)
+		baseUnit := unitCosts[0]
 		resellerUnit, rule, err := resolveResellerUnitAmount(profile, productSetting, skuSetting, baseUnit)
 		if err != nil {
 			return nil, err
@@ -123,6 +131,12 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 			RuleSource:          rule.Source,
 			SettingID:           rule.SettingID,
 		})
+		for i := range ctx.Shares {
+			ctx.Shares[i].Items = append(ctx.Shares[i].Items, resellercontract.OrderPricingShareItem{
+				CostUnitAmount:   unitCosts[i+1],
+				SupplyUnitAmount: unitCosts[i],
+			})
+		}
 	}
 
 	result.OriginalAmount = decimal.Zero
@@ -139,7 +153,7 @@ func (r *ResellerPricingResolver) ApplyToOrderBuildResult(tenant resellercontrac
 	result.OrderPromotionID = nil
 	result.MemberLevelID = nil
 
-	if err := r.applySelfDealingRisk(ctx, profile); err != nil {
+	if err := r.applySelfDealingRisk(ctx, chain); err != nil {
 		return nil, err
 	}
 	if ctx.ProfitEligible {
@@ -159,12 +173,12 @@ func (r *ResellerPricingResolver) LoadDisplayPricingBatch(tenant resellercontrac
 	if r == nil || r.repo == nil || tenant.ResellerID == nil {
 		return nil, ErrResellerProductNotListed
 	}
-	profile, err := r.loadActiveProfile(*tenant.ResellerID)
+	chain, err := r.loadSellableChain(*tenant.ResellerID)
 	if err != nil {
 		return nil, err
 	}
 	productIDs, skuIDs := collectProductIDs(products)
-	settings, err := r.repo.ListProductSettingsForPricing(*tenant.ResellerID, productIDs, skuIDs)
+	settings, err := r.loadSettings(chain, productIDs, skuIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +188,8 @@ func (r *ResellerPricingResolver) LoadDisplayPricingBatch(tenant resellercontrac
 	}
 	return &resellercontract.DisplayPricingBatch{
 		Tenant:            tenant,
-		Profile:           profile,
+		Profile:           chain.Profile(),
+		Chain:             chain,
 		SettingsByProduct: byProduct,
 	}, nil
 }
@@ -207,9 +222,10 @@ func (r *ResellerPricingResolver) ResolveDisplayPrices(tenant resellercontract.T
 			result.HiddenSKUIDs[sku.ID] = true
 			continue
 		}
-		price, _, err := resolveResellerUnitAmount(batch.Profile, productSetting, skuSetting, sku.PriceAmount.Decimal.Round(2))
+		unitCost := batch.Chain.UnitCost(sku.PriceAmount.Decimal)
+		price, _, err := resolveResellerUnitAmount(batch.Profile, productSetting, skuSetting, unitCost)
 		if err == nil {
-			err = validateResellerUnitAmount(batch.Profile, &sku, sku.PriceAmount.Decimal.Round(2), price)
+			err = validateResellerUnitAmount(batch.Profile, &sku, unitCost, price)
 		}
 		if err != nil {
 			// 定价配置可能在保存后因基准价/成本价/上限调整而失效；
@@ -232,7 +248,7 @@ func (r *ResellerPricingResolver) ResolveDisplayPrices(tenant resellercontract.T
 		}
 	}
 	if len(product.SKUs) == 0 {
-		price, _, err := resolveResellerUnitAmount(batch.Profile, productSetting, nil, product.PriceAmount.Decimal.Round(2))
+		price, _, err := resolveResellerUnitAmount(batch.Profile, productSetting, nil, batch.Chain.UnitCost(product.PriceAmount.Decimal))
 		if err != nil {
 			logger.Warnw("reseller_display_price_product_hidden",
 				"reseller_id", batch.Profile.ID,
@@ -247,31 +263,63 @@ func (r *ResellerPricingResolver) ResolveDisplayPrices(tenant resellercontract.T
 	return result, nil
 }
 
-func (r *ResellerPricingResolver) loadActiveProfile(resellerID uint) (*resellerdomain.Profile, error) {
-	profile, err := r.repo.GetProfileByID(resellerID)
+func (r *ResellerPricingResolver) loadSellableChain(resellerID uint) (resellercontract.ProfileChain, error) {
+	chain, err := r.repo.GetProfileChain(resellerID)
 	if err != nil {
 		return nil, err
 	}
-	if profile == nil || profile.Status != resellerdomain.ProfileStatusActive {
+	if !chain.Sellable() {
 		return nil, ErrResellerProductNotListed
 	}
-	return profile, nil
+	return chain, nil
 }
 
-func (r *ResellerPricingResolver) applySelfDealingRisk(ctx *resellercontract.OrderPricingContext, profile *resellerdomain.Profile) error {
+// loadSettings 读取当前代理的改价配置，并叠加各级上级已下架的商品。
+func (r *ResellerPricingResolver) loadSettings(chain resellercontract.ProfileChain, productIDs, skuIDs []uint) ([]resellerdomain.ProductSetting, error) {
+	settings, err := r.repo.ListProductSettingsForPricing(chain[0].ID, productIDs, skuIDs)
+	if err != nil {
+		return nil, err
+	}
+	uplines := chain.Uplines()
+	if len(uplines) == 0 {
+		return settings, nil
+	}
+	unlisted, err := r.repo.ListUnlistedSettings(uplines.IDs(), productIDs)
+	if err != nil {
+		return nil, err
+	}
+	return resellercontract.ApplyUplineUnlisted(settings, unlisted), nil
+}
+
+// applySelfDealingRisk 对售卖方和各级上级分别判断是否自买，自买的一方不结算差价。
+func (r *ResellerPricingResolver) applySelfDealingRisk(ctx *resellercontract.OrderPricingContext, chain resellercontract.ProfileChain) error {
+	profile := chain.Profile()
 	if ctx == nil || profile == nil {
 		return nil
 	}
-	relatedMatch := false
-	if ctx.BuyerUserID > 0 && ctx.BuyerUserID != profile.UserID {
-		matched, err := r.repo.IsActiveRelatedAccount(ctx.ResellerID, ctx.BuyerUserID)
+	relatedMatch, err := r.isRelatedBuyer(profile, ctx.BuyerUserID)
+	if err != nil {
+		return err
+	}
+	resellercontract.ApplySelfDealingRisk(ctx, profile, relatedMatch)
+	for i := range ctx.Shares {
+		upline := &chain[i+1]
+		matched, err := r.isRelatedBuyer(upline, ctx.BuyerUserID)
 		if err != nil {
 			return err
 		}
-		relatedMatch = matched
+		if matched {
+			ctx.Shares[i].ProfitBlockReason = resellercontract.ProfitBlockRelatedAccount
+		}
 	}
-	resellercontract.ApplySelfDealingRisk(ctx, profile, relatedMatch)
 	return nil
+}
+
+func (r *ResellerPricingResolver) isRelatedBuyer(profile *resellerdomain.Profile, buyerUserID uint) (bool, error) {
+	if buyerUserID == 0 || buyerUserID == profile.UserID {
+		return false, nil
+	}
+	return r.repo.IsActiveRelatedAccount(profile.ID, buyerUserID)
 }
 
 func buildSettingIndexes(settings []resellerdomain.ProductSetting) (map[uint]*resellerdomain.ProductSetting, map[resellercontract.SettingKey]*resellerdomain.ProductSetting) {

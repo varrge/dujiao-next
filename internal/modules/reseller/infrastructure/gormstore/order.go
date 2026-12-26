@@ -3,6 +3,7 @@ package gormstore
 import (
 	"errors"
 	"strings"
+	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -12,6 +13,8 @@ import (
 
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
+	"github.com/dujiao-next/internal/constants"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -33,6 +36,25 @@ func (r *Store) CreateOrderSnapshot(snapshot *resellerdomain.OrderSnapshot) erro
 		snapshot.ProfitEligible = false
 	}
 	return nil
+}
+
+// CreateOrderShares 写入订单在各级上级产生的供货收益。
+func (r *Store) CreateOrderShares(shares []resellerdomain.OrderShare) error {
+	if len(shares) == 0 {
+		return nil
+	}
+	return r.db.Create(&shares).Error
+}
+
+// ListOrderSharesByOrderID 返回订单的各级上级收益。
+// 代理 ID 总是大于其上级 ID，按 ID 倒序即由近到远，也让多行余额加锁顺序保持一致。
+func (r *Store) ListOrderSharesByOrderID(orderID uint) ([]resellerdomain.OrderShare, error) {
+	rows := make([]resellerdomain.OrderShare, 0)
+	if orderID == 0 {
+		return rows, nil
+	}
+	err := r.db.Where("order_id = ?", orderID).Order("reseller_id DESC").Find(&rows).Error
+	return rows, err
 }
 
 // GetOrderSnapshotByOrderID 按订单 ID 获取订单分销快照。
@@ -202,20 +224,9 @@ func (r *Store) buildResellerOrderSnapshotRows(resellerID uint, snapshots []rese
 			}
 		}
 	}
-	ledgerByOrderID := map[uint][]resellerdomain.LedgerEntry{}
-	if len(orderIDs) > 0 {
-		var ledgerRows []resellerdomain.LedgerEntry
-		if err := r.db.Where("reseller_id = ? AND order_id IN ? AND deleted_at IS NULL", resellerID, orderIDs).
-			Order("id DESC").
-			Find(&ledgerRows).Error; err != nil {
-			return nil, err
-		}
-		for i := range ledgerRows {
-			if ledgerRows[i].OrderID == nil {
-				continue
-			}
-			ledgerByOrderID[*ledgerRows[i].OrderID] = append(ledgerByOrderID[*ledgerRows[i].OrderID], ledgerRows[i])
-		}
+	ledgerByOrderID, err := r.ledgerEntriesByOrderID(resellerID, orderIDs)
+	if err != nil {
+		return nil, err
 	}
 	buyerEmailByID := map[uint]string{}
 	if len(buyerUserIDs) > 0 {
@@ -239,6 +250,201 @@ func (r *Store) buildResellerOrderSnapshotRows(resellerID uint, snapshots []rese
 		})
 	}
 	return out, nil
+}
+
+func (r *Store) ledgerEntriesByOrderID(resellerID uint, orderIDs []uint) (map[uint][]resellerdomain.LedgerEntry, error) {
+	result := make(map[uint][]resellerdomain.LedgerEntry, len(orderIDs))
+	if len(orderIDs) == 0 {
+		return result, nil
+	}
+	var rows []resellerdomain.LedgerEntry
+	if err := r.db.Where("reseller_id = ? AND order_id IN ? AND deleted_at IS NULL", resellerID, orderIDs).
+		Order("id DESC").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if rows[i].OrderID == nil {
+			continue
+		}
+		result[*rows[i].OrderID] = append(result[*rows[i].OrderID], rows[i])
+	}
+	return result, nil
+}
+
+// ListDownlineOrders 分页列出由直属下级带来的订单，数据口径是当前代理自己的供货收益。
+func (r *Store) ListDownlineOrders(filter resellercontract.DownlineOrderFilter) ([]resellercontract.DownlineOrderRow, int64, error) {
+	if filter.ResellerID == 0 {
+		return []resellercontract.DownlineOrderRow{}, 0, nil
+	}
+	query := r.db.Model(&resellerdomain.OrderShare{}).
+		Joins("JOIN orders ON orders.id = reseller_order_shares.order_id AND orders.deleted_at IS NULL").
+		Where("reseller_order_shares.reseller_id = ?", filter.ResellerID)
+	if filter.DownlineID > 0 {
+		query = query.Where("reseller_order_shares.downline_id = ?", filter.DownlineID)
+	}
+	if status := strings.TrimSpace(filter.Status); status != "" {
+		query = query.Where("orders.status = ?", status)
+	}
+	if orderNo := strings.TrimSpace(filter.OrderNo); orderNo != "" {
+		query = query.Where("orders.order_no LIKE ?", "%"+orderNo+"%")
+	}
+	if filter.CreatedFrom != nil {
+		query = query.Where("orders.created_at >= ?", *filter.CreatedFrom)
+	}
+	if filter.CreatedTo != nil {
+		query = query.Where("orders.created_at <= ?", *filter.CreatedTo)
+	}
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	shares := make([]resellerdomain.OrderShare, 0)
+	if err := applyPagination(query.Session(&gorm.Session{}), filter.Page, filter.PageSize).
+		Select("reseller_order_shares.*").
+		Order("reseller_order_shares.order_id DESC").
+		Find(&shares).Error; err != nil {
+		return nil, 0, err
+	}
+	orderIDs := make([]uint, 0, len(shares))
+	for _, share := range shares {
+		orderIDs = append(orderIDs, share.OrderID)
+	}
+	orders := make([]orderdomain.Order, 0, len(orderIDs))
+	if len(orderIDs) > 0 {
+		if err := r.db.Where("id IN ? AND deleted_at IS NULL", orderIDs).
+			Preload("Items", "deleted_at IS NULL").
+			Preload("Children", "deleted_at IS NULL").
+			Preload("Children.Items", "deleted_at IS NULL").
+			Find(&orders).Error; err != nil {
+			return nil, 0, err
+		}
+	}
+	orderByID := make(map[uint]orderdomain.Order, len(orders))
+	for _, order := range orders {
+		orderByID[order.ID] = order
+	}
+	ledgerByOrderID, err := r.ledgerEntriesByOrderID(filter.ResellerID, orderIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows := make([]resellercontract.DownlineOrderRow, 0, len(shares))
+	for _, share := range shares {
+		order := orderByID[share.OrderID]
+		rows = append(rows, resellercontract.DownlineOrderRow{
+			Share:         share,
+			Order:         order,
+			Items:         resellerOrderItemsFromParentOrChildren(order),
+			LedgerEntries: ledgerByOrderID[share.OrderID],
+		})
+	}
+	return rows, total, nil
+}
+
+// GetWorkbench 汇总代理工作台首页的数据；dayStart 是“今日”的起点。
+func (r *Store) GetWorkbench(resellerID uint, dayStart time.Time) (resellercontract.Workbench, error) {
+	var result resellercontract.Workbench
+	if resellerID == 0 {
+		return result, nil
+	}
+	domains, err := r.ListPrimaryDomains([]uint{resellerID})
+	if err != nil {
+		return result, err
+	}
+	result.StoreDomain = domains[resellerID]
+	if result.Total, err = r.workbenchTotals(resellerID, nil); err != nil {
+		return result, err
+	}
+	if result.Today, err = r.workbenchTotals(resellerID, &dayStart); err != nil {
+		return result, err
+	}
+	if err := r.db.Model(&orderdomain.Order{}).
+		Where("reseller_id = ? AND parent_id IS NULL AND deleted_at IS NULL", resellerID).
+		Where("status IN ?", []string{constants.OrderStatusPaid, constants.OrderStatusFulfilling, constants.OrderStatusPartiallyDelivered}).
+		Count(&result.PendingShipments).Error; err != nil {
+		return result, err
+	}
+	var statuses []struct {
+		Status string
+		Count  int64
+	}
+	if err := r.db.Model(&resellerdomain.Profile{}).
+		Where("parent_id = ? AND deleted_at IS NULL", resellerID).
+		Select("status, COUNT(1) AS count").Group("status").
+		Scan(&statuses).Error; err != nil {
+		return result, err
+	}
+	for _, row := range statuses {
+		switch row.Status {
+		case resellerdomain.ProfileStatusActive:
+			result.ActiveDownlines = row.Count
+		case resellerdomain.ProfileStatusPendingReview:
+			result.PendingDownlines = row.Count
+		}
+	}
+	err = r.db.Model(&userdomain.User{}).
+		Where("site_reseller_id = ? AND deleted_at IS NULL", resellerID).
+		Count(&result.Members).Error
+	return result, err
+}
+
+func (r *Store) workbenchTotals(resellerID uint, since *time.Time) ([]resellercontract.WorkbenchTotals, error) {
+	type totalsRow struct {
+		Currency string
+		Orders   int64
+		Amount   decimal.Decimal
+	}
+	orders := r.db.Model(&orderdomain.Order{}).
+		Where("reseller_id = ? AND parent_id IS NULL AND paid_at IS NOT NULL AND deleted_at IS NULL", resellerID)
+	ledger := r.db.Model(&resellerdomain.LedgerEntry{}).
+		Where("reseller_id = ? AND type IN ? AND status <> ? AND deleted_at IS NULL", resellerID,
+			[]string{resellerdomain.LedgerTypeOrderProfit, resellerdomain.LedgerTypeRefundDeduct}, resellerdomain.LedgerStatusCanceled)
+	if since != nil {
+		orders = orders.Where("paid_at >= ?", *since)
+		ledger = ledger.Where("created_at >= ?", *since)
+	}
+	var sales, commissions []totalsRow
+	if err := orders.Select("currency, COUNT(1) AS orders, COALESCE(SUM(total_amount - refunded_amount), 0) AS amount").
+		Group("currency").Scan(&sales).Error; err != nil {
+		return nil, err
+	}
+	if err := ledger.Select("currency, COALESCE(SUM(amount), 0) AS amount").
+		Group("currency").Order("currency").Scan(&commissions).Error; err != nil {
+		return nil, err
+	}
+	totals := make([]resellercontract.WorkbenchTotals, 0, len(sales))
+	index := make(map[string]int, len(sales))
+	for _, row := range sales {
+		index[row.Currency] = len(totals)
+		totals = append(totals, resellercontract.WorkbenchTotals{Currency: row.Currency, Orders: row.Orders, Revenue: row.Amount.Round(2)})
+	}
+	for _, row := range commissions {
+		i, ok := index[row.Currency]
+		if !ok {
+			i = len(totals)
+			totals = append(totals, resellercontract.WorkbenchTotals{Currency: row.Currency})
+		}
+		totals[i].Commission = row.Amount.Round(2)
+	}
+	return totals, nil
+}
+
+// ListMembers 分页列出在代理店铺注册的会员。
+func (r *Store) ListMembers(resellerID uint, page, pageSize int) ([]resellercontract.Member, int64, error) {
+	members := make([]resellercontract.Member, 0)
+	if resellerID == 0 {
+		return members, 0, nil
+	}
+	query := r.db.Model(&userdomain.User{}).Where("site_reseller_id = ? AND deleted_at IS NULL", resellerID)
+	var total int64
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := applyPagination(query.Session(&gorm.Session{}), page, pageSize).
+		Select("email", "display_name", "created_at").
+		Order("id DESC").
+		Scan(&members).Error
+	return members, total, err
 }
 
 func resellerOrderItemsFromParentOrChildren(order orderdomain.Order) []orderdomain.OrderItem {

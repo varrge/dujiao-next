@@ -8,7 +8,8 @@ import (
 
 type Store interface {
 	Create(*emailverificationdomain.Code) error
-	GetLatest(email, purpose string) (*emailverificationdomain.Code, error)
+	// GetLatest 返回指定站点内最近一次验证码；主站传 0。
+	GetLatest(siteResellerID uint, email, purpose string) (*emailverificationdomain.Code, error)
 	// MarkVerified 仅标记尚未使用的验证码，返回是否由本次调用完成标记（防止并发重复使用）。
 	MarkVerified(id uint, verifiedAt time.Time) (bool, error)
 	// ReserveAttempt 原子占用一次尝试机会；已用完 maxAttempts（>0 时）或已验证则返回 false。

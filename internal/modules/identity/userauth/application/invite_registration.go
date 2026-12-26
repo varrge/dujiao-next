@@ -173,11 +173,11 @@ func (s *Service) CompleteInviteRegistration(ctx context.Context, ticket, invite
 	switch {
 	case claims.Provider == inviteTicketProviderGoogle && claims.Google != nil:
 		verified := claims.Google
-		identity, err := s.userOAuthIdentityRepo.GetByProviderUserID(constants.UserOAuthProviderGoogle, verified.Sub)
+		identity, err := s.userOAuthIdentityRepo.GetByProviderUserID(s.siteResellerID, constants.UserOAuthProviderGoogle, verified.Sub)
 		if err != nil {
 			return nil, err
 		}
-		existing, err := s.userRepo.GetByEmail(verified.Email)
+		existing, err := s.userRepo.GetByEmail(s.siteResellerID, verified.Email)
 		if err != nil {
 			return nil, err
 		}
@@ -191,7 +191,7 @@ func (s *Service) CompleteInviteRegistration(ctx context.Context, ticket, invite
 		if err != nil {
 			return nil, err
 		}
-		existing, err := s.userRepo.GetByEmail(telegramidentity.BuildPlaceholderEmail(verified.ProviderUserID))
+		existing, err := s.userRepo.GetByEmail(s.siteResellerID, telegramidentity.BuildPlaceholderEmail(verified.ProviderUserID))
 		if err != nil {
 			return nil, err
 		}

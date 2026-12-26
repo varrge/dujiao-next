@@ -51,6 +51,14 @@ type Service struct {
 	memberLevelSvc        MemberLevelAssigner
 	authUnitOfWork        AuthUnitOfWork
 	inviteCodes           InviteCodeChecker
+	siteResellerID        uint
+}
+
+// ForSite 返回限定在指定站点（主站为 0）内的认证服务：查找、注册、绑定都只涉及该站账号。
+func (s *Service) ForSite(siteResellerID uint) *Service {
+	scoped := *s
+	scoped.siteResellerID = siteResellerID
+	return &scoped
 }
 
 type MemberLevelAssigner interface {
@@ -239,7 +247,7 @@ func (s *Service) SendVerifyCode(ctx context.Context, email, purpose, locale, in
 		if err := settingsapp.CheckRegistrationEmailDomainAllowed(normalized, policy.EmailDomain); err != nil {
 			return err
 		}
-		exist, err := s.userRepo.GetByEmail(normalized)
+		exist, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 		if err != nil {
 			return err
 		}
@@ -249,7 +257,7 @@ func (s *Service) SendVerifyCode(ctx context.Context, email, purpose, locale, in
 	}
 
 	if purpose == constants.VerifyPurposeReset {
-		user, err := s.userRepo.GetByEmail(normalized)
+		user, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 		if err != nil {
 			return err
 		}
@@ -270,7 +278,7 @@ func (s *Service) SendVerifyCode(ctx context.Context, email, purpose, locale, in
 		if !setting.Enabled {
 			return telegramauthapp.ErrTelegramAuthDisabled
 		}
-		user, err := s.userRepo.GetByEmail(normalized)
+		user, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 		if err != nil {
 			return err
 		}
@@ -308,7 +316,7 @@ func (s *Service) Register(email, password, code, inviteCode string, agreementAc
 		return nil, "", time.Time{}, err
 	}
 
-	exist, err := s.userRepo.GetByEmail(normalized)
+	exist, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 	if err != nil {
 		return nil, "", time.Time{}, err
 	}
@@ -330,6 +338,7 @@ func (s *Service) Register(email, password, code, inviteCode string, agreementAc
 	now := time.Now()
 	nickname := resolveNicknameFromEmail(normalized)
 	user := &userdomain.User{
+		SiteResellerID:  s.siteResellerID,
 		Email:           normalized,
 		PasswordHash:    string(hashedPassword),
 		DisplayName:     nickname,
@@ -368,7 +377,7 @@ func (s *Service) LoginStep1(email, password string, rememberMe bool) (*UserLogi
 	if err != nil {
 		return nil, err
 	}
-	user, err := s.userRepo.GetByEmail(normalized)
+	user, err := s.userRepo.GetByEmail(s.siteResellerID, normalized)
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +500,8 @@ func (s *Service) CompleteLoginAfter2FA(userID uint, rememberMe bool) (*UserLogi
 	if err != nil {
 		return nil, err
 	}
-	if user == nil {
+	// 挑战令牌只带用户 ID，必须在账号所属站点完成，不能拿到其他站点换登录态。
+	if user == nil || user.SiteResellerID != s.siteResellerID {
 		return nil, ErrNotFound
 	}
 	expireHours := resolveUserJWTExpireHours(s.cfg.UserJWT)
@@ -512,7 +522,7 @@ func (s *Service) CompleteLoginAfter2FA(userID uint, rememberMe bool) (*UserLogi
 }
 
 func (s *Service) verifyCode(email, purpose, code string) (*emailverificationdomain.Code, error) {
-	record, err := s.codeRepo.GetLatest(email, purpose)
+	record, err := s.codeRepo.GetLatest(s.siteResellerID, email, purpose)
 	if err != nil {
 		return nil, err
 	}
@@ -552,7 +562,7 @@ func (s *Service) verifyCode(email, purpose, code string) (*emailverificationdom
 }
 
 func (s *Service) sendVerifyCode(ctx context.Context, email, purpose, locale string) error {
-	latest, err := s.codeRepo.GetLatest(email, purpose)
+	latest, err := s.codeRepo.GetLatest(s.siteResellerID, email, purpose)
 	if err != nil {
 		return err
 	}
@@ -577,12 +587,13 @@ func (s *Service) sendVerifyCode(ctx context.Context, email, purpose, locale str
 	}
 
 	record := &emailverificationdomain.Code{
-		Email:     email,
-		Purpose:   strings.ToLower(purpose),
-		Code:      code,
-		ExpiresAt: now.Add(time.Duration(resolveExpireMinutes(s.cfg.Email.VerifyCode)) * time.Minute),
-		SentAt:    now,
-		CreatedAt: now,
+		SiteResellerID: s.siteResellerID,
+		Email:          email,
+		Purpose:        strings.ToLower(purpose),
+		Code:           code,
+		ExpiresAt:      now.Add(time.Duration(resolveExpireMinutes(s.cfg.Email.VerifyCode)) * time.Minute),
+		SentAt:         now,
+		CreatedAt:      now,
 	}
 	// 先落库再发信：落库即占用发送间隔，挡住连续重复请求。
 	// shortcut: 查最新记录与落库之间仍有空窗，并发请求可各发一封；出现邮件轰炸再加 Redis SETNX(email+purpose) 锁。

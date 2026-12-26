@@ -131,7 +131,7 @@
             </div>
             <div class="flex items-center justify-between gap-3 border-t pt-3">
               <dt class="font-semibold text-foreground">{{ t('resellerConsole.orders.profitAmount') }}</dt>
-              <dd class="tabular-nums text-base font-bold text-success">{{ formatResellerConsoleAmount(detail.profit_amount, detail.currency) }}</dd>
+              <dd class="tabular-nums text-base font-bold" :class="profitAmountClass(detail.profit_status)">{{ formatResellerConsoleAmount(detail.profit_amount, detail.currency) }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.profitStatus') }}</dt>
@@ -180,37 +180,20 @@ import ResellerHint from '../../components/reseller-console/ResellerHint.vue'
 import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
 import ResellerRecordCard from '../../components/reseller-console/ResellerRecordCard.vue'
 import ResellerSectionHeader from '../../components/reseller-console/ResellerSectionHeader.vue'
-import ResellerStatusBadge, { type ResellerBadgeTone } from '../../components/reseller-console/ResellerStatusBadge.vue'
+import ResellerStatusBadge from '../../components/reseller-console/ResellerStatusBadge.vue'
+import { useResellerOrderLabels } from '../../composables/reseller/useResellerOrderLabels'
 import { useResellerOrders } from '../../composables/reseller/useResellerOrders'
 import { formatResellerOrderItemSkuText } from '../../utils/resellerOrderDisplay'
-import {
-  formatResellerConsoleAmount,
-  formatResellerConsoleDate,
-  resellerOrderStatusTone,
-  resellerProfitStatusKey,
-} from '../../utils/resellerConsole'
+import { formatResellerConsoleAmount, formatResellerConsoleDate } from '../../utils/resellerConsole'
 
-const { t, te, locale } = useI18n()
+const { t, locale } = useI18n()
+const { statusLabel, statusTone, profitLabel, profitTone, profitAmountClass } = useResellerOrderLabels()
 const route = useRoute()
 const { detailLoading, detailError, detail, loadDetail } = useResellerOrders()
 const orderNo = computed(() => String(route.params.order_no || ''))
 
 const reload = () => {
   if (orderNo.value) void loadDetail(orderNo.value)
-}
-
-const statusLabel = (status?: string) => {
-  if (!status) return '-'
-  const key = `resellerConsole.orders.statusMap.${status}`
-  return te(key) ? t(key) : status
-}
-const statusTone = (status?: string) => resellerOrderStatusTone(status) as ResellerBadgeTone
-
-const profitLabel = (status?: string) => t(`resellerConsole.orders.profit.${resellerProfitStatusKey(status)}`)
-const profitTone = (status?: string): ResellerBadgeTone => {
-  if (status === 'credited') return 'success'
-  if (status === 'pending') return 'warning'
-  return 'neutral'
 }
 
 const timeline = computed(() => {

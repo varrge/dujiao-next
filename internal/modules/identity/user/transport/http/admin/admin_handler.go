@@ -56,7 +56,7 @@ type UserListFilter struct {
 type UserDirectory interface {
 	List(filter UserListFilter) ([]userdomain.User, int64, error)
 	GetByID(id uint) (*userdomain.User, error)
-	GetByEmail(email string) (*userdomain.User, error)
+	GetByEmail(siteResellerID uint, email string) (*userdomain.User, error)
 	Update(user *userdomain.User) error
 	BatchUpdateStatus(ids []uint, status string) error
 }
@@ -369,7 +369,7 @@ func (h *AdminHandler) UpdateAdminUser(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)
 			return
 		}
-		existing, err := h.users.GetByEmail(normalized)
+		existing, err := h.users.GetByEmail(user.SiteResellerID, normalized)
 		if err != nil {
 			ginutil.RespondError(c, response.CodeInternal, "error.user_update_failed", err)
 			return

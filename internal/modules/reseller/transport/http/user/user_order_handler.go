@@ -17,6 +17,9 @@ type UserOrderService interface {
 	ListUserOrders(userID uint, input resellermodule.OrderListInput) ([]resellermodule.OrderListItem, int64, error)
 	GetUserOrderDetail(userID uint, orderNo string) (*resellermodule.OrderDetail, error)
 	StatsUserOrders(userID uint, input resellermodule.OrderListInput) (resellermodule.OrderStats, error)
+	ListUserDownlineOrders(userID, downlineID uint, input resellermodule.OrderListInput) ([]resellermodule.DownlineOrder, int64, error)
+	GetUserWorkbench(userID uint, now time.Time) (resellermodule.Workbench, error)
+	ListUserMembers(userID uint, page, pageSize int) ([]resellermodule.Member, int64, error)
 }
 
 // UserOrderHandler 处理用户中心分销销售订单只读请求。
@@ -49,6 +52,60 @@ func (h *UserOrderHandler) ListOrders(c *gin.Context) {
 		return
 	}
 	response.SuccessWithPage(c, dto.NewResellerOrderRespList(rows), response.BuildPagination(page, pageSize, total))
+}
+
+// ListDownlineOrders 查询直属下级带来的订单。
+func (h *UserOrderHandler) ListDownlineOrders(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := ginutil.ParsePagination(c)
+	input, err := orderListInputFromQuery(c, page, pageSize)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	downlineID, err := ginutil.ParseQueryUint(c.Query("downline_id"), false)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+	rows, total, err := h.orders.ListUserDownlineOrders(uid, downlineID, input)
+	if err != nil {
+		respondUserOrderError(c, err, "error.order_fetch_failed")
+		return
+	}
+	response.SuccessWithPage(c, dto.NewResellerDownlineOrderRespList(rows), response.BuildPagination(page, pageSize, total))
+}
+
+// GetWorkbench 获取工作台首页数据。
+func (h *UserOrderHandler) GetWorkbench(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	workbench, err := h.orders.GetUserWorkbench(uid, time.Now())
+	if err != nil {
+		respondUserOrderError(c, err, "error.order_fetch_failed")
+		return
+	}
+	response.Success(c, dto.NewResellerWorkbenchResp(workbench))
+}
+
+// ListMembers 查询在当前代理店铺注册的会员。
+func (h *UserOrderHandler) ListMembers(c *gin.Context) {
+	uid, ok := ginutil.GetUserID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := ginutil.ParsePagination(c)
+	rows, total, err := h.orders.ListUserMembers(uid, page, pageSize)
+	if err != nil {
+		respondUserOrderError(c, err, "error.user_fetch_failed")
+		return
+	}
+	response.SuccessWithPage(c, dto.NewResellerMemberRespList(rows), response.BuildPagination(page, pageSize, total))
 }
 
 // GetOrderDetail 获取当前分销商视角的销售订单详情。

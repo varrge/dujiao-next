@@ -93,6 +93,10 @@ func (s *ProductSettingService) ListUserProductSettings(userID uint, input Produ
 	if err != nil {
 		return nil, 0, err
 	}
+	chain, err := s.loadChain(profile)
+	if err != nil {
+		return nil, 0, err
+	}
 	rows, total, err := s.store.ListProductsWithSettings(resellercontract.ProductSettingListFilter{
 		Page:       input.Page,
 		PageSize:   input.PageSize,
@@ -102,9 +106,21 @@ func (s *ProductSettingService) ListUserProductSettings(userID uint, input Produ
 		Configured: input.Configured,
 		Listed:     input.Listed,
 		OnlyActive: true,
+		UplineIDs:  chain.Uplines().IDs(),
 	})
 	if err != nil {
 		return nil, 0, err
+	}
+	products := make([]productdomain.Product, len(rows))
+	for i := range rows {
+		products[i] = rows[i].Product
+	}
+	visible, err := s.applySupply(chain, products)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range rows {
+		rows[i].Product = visible[i].product
 	}
 	return s.decorateRows(profile, rows), total, nil
 }
@@ -226,6 +242,77 @@ func (s *ProductSettingService) requireActiveProfileByID(resellerID uint) (*rese
 	return profile, nil
 }
 
+// loadChain 读取代理的供货线。任一上级停用时整条线断货，此时不再给出拿货价。
+func (s *ProductSettingService) loadChain(profile *resellerdomain.Profile) (resellercontract.ProfileChain, error) {
+	chain, err := s.store.GetProfileChain(profile.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !chain.Sellable() {
+		return nil, resellercontract.ErrProfileInactive
+	}
+	return chain, nil
+}
+
+type suppliedProduct struct {
+	product  productdomain.Product
+	unlisted bool
+}
+
+// applySupply 把商品换算成当前代理视角：价格换成拿货价，并去掉上级已下架的规格。
+// 改价、预览、校验都基于换算后的商品，代理因此始终看不到主站售价。
+func (s *ProductSettingService) applySupply(chain resellercontract.ProfileChain, products []productdomain.Product) ([]suppliedProduct, error) {
+	productIDs := make([]uint, 0, len(products))
+	for i := range products {
+		productIDs = append(productIDs, products[i].ID)
+	}
+	unlisted, err := s.store.ListUnlistedSettings(chain.Uplines().IDs(), productIDs)
+	if err != nil {
+		return nil, err
+	}
+	hiddenProducts := map[uint]bool{}
+	hiddenSKUs := map[uint]bool{}
+	for _, setting := range unlisted {
+		if setting.SKUID == 0 {
+			hiddenProducts[setting.ProductID] = true
+		} else {
+			hiddenSKUs[setting.SKUID] = true
+		}
+	}
+	out := make([]suppliedProduct, 0, len(products))
+	for _, product := range products {
+		skus := make([]productdomain.ProductSKU, 0, len(product.SKUs))
+		for _, sku := range product.SKUs {
+			if hiddenSKUs[sku.ID] {
+				continue
+			}
+			sku.PriceAmount = money.FromDecimal(chain.UnitCost(sku.PriceAmount.Decimal))
+			skus = append(skus, sku)
+		}
+		row := suppliedProduct{unlisted: hiddenProducts[product.ID] || (len(product.SKUs) > 0 && len(skus) == 0)}
+		product.PriceAmount = money.FromDecimal(chain.UnitCost(product.PriceAmount.Decimal))
+		product.SKUs = skus
+		row.product = product
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (s *ProductSettingService) supplyProduct(profile *resellerdomain.Profile, product productdomain.Product) (productdomain.Product, error) {
+	chain, err := s.loadChain(profile)
+	if err != nil {
+		return productdomain.Product{}, err
+	}
+	rows, err := s.applySupply(chain, []productdomain.Product{product})
+	if err != nil {
+		return productdomain.Product{}, err
+	}
+	if rows[0].unlisted {
+		return productdomain.Product{}, productcontract.ErrNotFound
+	}
+	return rows[0].product, nil
+}
+
 func (s *ProductSettingService) getDetail(profile *resellerdomain.Profile, productID uint) (*ProductSettingDetail, error) {
 	if profile == nil || productID == 0 {
 		return nil, productcontract.ErrNotFound
@@ -236,6 +323,9 @@ func (s *ProductSettingService) getDetail(profile *resellerdomain.Profile, produ
 	}
 	if row == nil {
 		return nil, productcontract.ErrNotFound
+	}
+	if row.Product, err = s.supplyProduct(profile, row.Product); err != nil {
+		return nil, err
 	}
 	effective, rules, err := computeProductEffectivePrices(profile, row.Product, row.Settings)
 	if err != nil {
@@ -257,13 +347,18 @@ func (s *ProductSettingService) saveSettings(profile *resellerdomain.Profile, pr
 	if profile == nil || productID == 0 {
 		return productcontract.ErrNotFound
 	}
-	product, err := s.productRepo.GetAdminByID(strconv.FormatUint(uint64(productID), 10))
+	mainProduct, err := s.productRepo.GetAdminByID(strconv.FormatUint(uint64(productID), 10))
 	if err != nil {
 		return err
 	}
-	if product == nil {
+	if mainProduct == nil {
 		return productcontract.ErrNotFound
 	}
+	supplied, err := s.supplyProduct(profile, *mainProduct)
+	if err != nil {
+		return err
+	}
+	product := &supplied
 	normalizedSettings := make([]resellerdomain.ProductSetting, 0, len(input.Settings))
 	for _, item := range input.Settings {
 		normalized, err := normalizeProductSettingInput(profile, product, item)
@@ -365,7 +460,10 @@ func (s *ProductSettingService) previewSettings(profile *resellerdomain.Profile,
 	if row == nil {
 		return nil, productcontract.ErrNotFound
 	}
-	product := row.Product
+	product, err := s.supplyProduct(profile, row.Product)
+	if err != nil {
+		return nil, err
+	}
 
 	var productSetting *resellerdomain.ProductSetting
 	skuSettings := map[uint]*resellerdomain.ProductSetting{}

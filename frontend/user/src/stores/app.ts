@@ -23,7 +23,8 @@ export const useAppStore = defineStore('app', () => {
     const isResellerTenant = computed(() => {
         return String(config.value?.tenant?.mode || '').trim().toLowerCase() === 'reseller'
     })
-    const canAccessResellerConsole = computed(() => !!config.value && !isResellerTenant.value)
+    // 主站和代理站都有代理工作台，各自只管理在本站开通的代理身份
+    const canAccessResellerConsole = computed(() => !!config.value)
 
     // 设置语言：同时驱动 vue-i18n（内部按需加载语言包）
     const setLocale = (newLocale: string) => {

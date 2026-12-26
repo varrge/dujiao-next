@@ -28,7 +28,7 @@ import { confirmAction } from '@/utils/confirm'
 import { formatDate, formatMoney, getLocalizedText } from '@/utils/format'
 import { getImageUrl } from '@/utils/image'
 import { notifyError, notifySuccess } from '@/utils/notify'
-import { getResellerProfileStatusKey } from '@/utils/resellerManagement'
+import { getResellerMarkupErrorKey, getResellerProfileStatusKey } from '@/utils/resellerManagement'
 import { adminUrl } from '@/utils/adminBase'
 
 const { t } = useI18n()
@@ -56,6 +56,7 @@ const primaryDomain = computed(() => activeVerifiedDomains.value.find((item) => 
 const systemDomain = computed(() => domains.value.find((item) => item.type === RESELLER_DOMAIN_TYPE_SUBDOMAIN) || null)
 
 const editForm = reactive({
+  supplyMarkup: '0.00',
   defaultMarkup: '0.00',
   maxMarkup: '0.00',
   settlementStatus: RESELLER_SETTLEMENT_STATUS_NORMAL,
@@ -87,6 +88,7 @@ const fetchDetail = async () => {
 
 const openEditDialog = () => {
   if (!profile.value) return
+  editForm.supplyMarkup = profile.value.supply_markup_percent || '0.00'
   editForm.defaultMarkup = profile.value.default_markup_percent || '0.00'
   editForm.maxMarkup = profile.value.max_markup_percent || '0.00'
   editForm.settlementStatus = profile.value.settlement_status || RESELLER_SETTLEMENT_STATUS_NORMAL
@@ -94,26 +96,19 @@ const openEditDialog = () => {
   showEditDialog.value = true
 }
 
-const validateMarkupRange = (defaultMarkup: string, maxMarkup: string) => {
-  const defaultValue = Number(defaultMarkup.trim() || '0')
-  const maxValue = Number(maxMarkup.trim() || '0')
-  if (!Number.isFinite(defaultValue) || !Number.isFinite(maxValue) || defaultValue < 0 || maxValue < 0) {
-    notifyError(t('admin.resellerProfiles.actions.markupInvalid'))
-    return false
-  }
-  if (maxValue > 0 && defaultValue > maxValue) {
-    notifyError(t('admin.resellerProfiles.actions.markupRangeInvalid'))
-    return false
-  }
-  return true
+const validateMarkups = (form: { supplyMarkup: string; defaultMarkup: string; maxMarkup: string }) => {
+  const errorKey = getResellerMarkupErrorKey(form)
+  if (errorKey) notifyError(t(`admin.resellerProfiles.actions.${errorKey}`))
+  return !errorKey
 }
 
 const submitEditProfile = async () => {
   if (!profile.value) return
-  if (!validateMarkupRange(editForm.defaultMarkup, editForm.maxMarkup)) return
+  if (!validateMarkups(editForm)) return
   saving.value = true
   try {
     await adminAPI.updateResellerProfile(profile.value.id, {
+      supply_markup_percent: editForm.supplyMarkup.trim() || '0.00',
       default_markup_percent: editForm.defaultMarkup.trim() || '0.00',
       max_markup_percent: editForm.maxMarkup.trim() || '0.00',
       settlement_status: editForm.settlementStatus,
@@ -288,6 +283,12 @@ onMounted(fetchDetail)
                 <div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ t('admin.resellerProfileDetail.overview.userId') }}</span><a class="font-mono text-primary hover:underline" :href="userDetailLink" target="_blank">#{{ profile.user_id }}</a></div>
                 <div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ t('admin.resellerProfileDetail.overview.email') }}</span><span class="break-all text-right">{{ profile.user?.email || '-' }}</span></div>
                 <div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ t('admin.resellerProfileDetail.overview.displayName') }}</span><span>{{ profile.user?.display_name || '-' }}</span></div>
+                <div class="flex justify-between gap-4">
+                  <span class="text-muted-foreground">{{ t('admin.resellerProfiles.table.parent') }}</span>
+                  <a v-if="profile.parent_id" class="font-mono text-primary hover:underline" :href="adminUrl(`/resellers/profiles/${profile.parent_id}`)">R#{{ profile.parent_id }}</a>
+                  <span v-else>{{ t('admin.resellerProfiles.table.parentMain') }}</span>
+                </div>
+                <div class="flex justify-between gap-4"><span class="text-muted-foreground">{{ t('admin.resellerProfiles.table.supplyMarkup') }}</span><span class="font-mono">{{ profile.supply_markup_percent }}</span></div>
               </div>
             </div>
             <div class="rounded-xl border border-border bg-card p-4">
@@ -566,6 +567,11 @@ onMounted(fetchDetail)
           <DialogTitle>{{ t('admin.resellerProfiles.actions.editDialogTitle', { id: profile?.id || '-' }) }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-2 sm:col-span-2">
+            <Label>{{ t('admin.resellerProfiles.table.supplyMarkup') }}</Label>
+            <Input v-model="editForm.supplyMarkup" inputmode="decimal" placeholder="0.00" />
+            <p class="text-xs text-muted-foreground">{{ t('admin.resellerProfiles.actions.supplyMarkupHint') }}</p>
+          </div>
           <div class="grid gap-2">
             <Label>{{ t('admin.resellerProfileDetail.editDialog.defaultMarkup') }}</Label>
             <Input v-model="editForm.defaultMarkup" inputmode="decimal" placeholder="0.00" />

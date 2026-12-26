@@ -3,6 +3,7 @@ package application
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -119,6 +120,106 @@ func (s *OrderQueryService) StatsUserOrders(userID uint, input resellercontract.
 	return resellercontract.OrderStats(row), nil
 }
 
+// ListUserDownlineOrders 列出直属下级带来的订单。
+func (s *OrderQueryService) ListUserDownlineOrders(userID, downlineID uint, input resellercontract.OrderListInput) ([]resellercontract.DownlineOrder, int64, error) {
+	profile, err := s.requireActiveProfileByUser(userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, total, err := s.store.ListDownlineOrders(resellercontract.DownlineOrderFilter{
+		Page:        input.Page,
+		PageSize:    input.PageSize,
+		ResellerID:  profile.ID,
+		DownlineID:  downlineID,
+		Status:      strings.TrimSpace(input.Status),
+		OrderNo:     strings.TrimSpace(input.OrderNo),
+		CreatedFrom: input.CreatedFrom,
+		CreatedTo:   input.CreatedTo,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	labels := map[uint]string{}
+	orders := make([]resellercontract.DownlineOrder, 0, len(rows))
+	for _, row := range rows {
+		label, ok := labels[row.Share.DownlineID]
+		if !ok {
+			downline, err := s.store.GetProfileByID(row.Share.DownlineID)
+			if err != nil {
+				return nil, 0, err
+			}
+			if downline != nil && downline.User != nil {
+				label = downline.User.Email
+			}
+			labels[row.Share.DownlineID] = label
+		}
+		orders = append(orders, buildDownlineOrder(row, label))
+	}
+	return orders, total, nil
+}
+
+// GetUserWorkbench 返回工作台首页数据；now 决定“今日”从何时算起。
+func (s *OrderQueryService) GetUserWorkbench(userID uint, now time.Time) (resellercontract.Workbench, error) {
+	profile, err := s.requireActiveProfileByUser(userID)
+	if err != nil {
+		return resellercontract.Workbench{}, err
+	}
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return s.store.GetWorkbench(profile.ID, dayStart)
+}
+
+// ListUserMembers 列出在当前代理店铺注册的会员，邮箱脱敏。
+func (s *OrderQueryService) ListUserMembers(userID uint, page, pageSize int) ([]resellercontract.Member, int64, error) {
+	profile, err := s.requireActiveProfileByUser(userID)
+	if err != nil {
+		return nil, 0, err
+	}
+	members, total, err := s.store.ListMembers(profile.ID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range members {
+		members[i].Email = maskBuyerEmail(members[i].Email)
+	}
+	return members, total, nil
+}
+
+func buildDownlineOrder(row resellercontract.DownlineOrderRow, downlineLabel string) resellercontract.DownlineOrder {
+	order := resellercontract.DownlineOrder{
+		OrderNo:       row.Order.OrderNo,
+		Status:        row.Order.Status,
+		Currency:      row.Share.Currency,
+		DownlineID:    row.Share.DownlineID,
+		DownlineLabel: downlineLabel,
+		CostAmount:    row.Share.CostAmount,
+		SupplyAmount:  row.Share.SupplyAmount,
+		ProfitAmount:  row.Share.ProfitAmount,
+		ProfitStatus:  profitStatus(row.Share.ProfitBlockReason == "", row.Share.ProfitAmount.Decimal, row.Order, row.LedgerEntries),
+		Items:         make([]resellercontract.DownlineOrderItem, 0, len(row.Items)),
+		CreatedAt:     row.Order.CreatedAt,
+		PaidAt:        row.Order.PaidAt,
+	}
+	pricing := map[uint]map[string]interface{}{}
+	rawItems, _ := row.Share.ItemsJSON["items"].([]interface{})
+	for _, raw := range rawItems {
+		if item, ok := raw.(map[string]interface{}); ok {
+			pricing[uintFromOrderSnapshotValue(item["order_item_id"])] = item
+		}
+	}
+	for _, item := range row.Items {
+		price := pricing[item.ID]
+		order.Items = append(order.Items, resellercontract.DownlineOrderItem{
+			Title:            item.TitleJSON,
+			SKUSnapshot:      item.SKUSnapshotJSON,
+			Quantity:         item.Quantity,
+			CostUnitAmount:   orderSnapshotStringValue(price["cost_unit_amount"]),
+			SupplyUnitAmount: orderSnapshotStringValue(price["supply_unit_amount"]),
+			ProfitAmount:     orderSnapshotStringValue(price["profit_amount"]),
+		})
+	}
+	return order
+}
+
 func orderSnapshotFilter(resellerID uint, input resellercontract.OrderListInput) resellercontract.OrderSnapshotListFilter {
 	return resellercontract.OrderSnapshotListFilter{
 		ResellerID:  resellerID,
@@ -153,7 +254,11 @@ func buildOrderListItem(row resellercontract.OrderSnapshotRow) resellercontract.
 }
 
 func neutralProfitStatus(snapshot resellerdomain.OrderSnapshot, order orderdomain.Order, ledgerEntries []resellerdomain.LedgerEntry) string {
-	if !snapshot.ProfitEligible || snapshot.ProfitAmount.Decimal.LessThanOrEqual(decimal.Zero) {
+	return profitStatus(snapshot.ProfitEligible, snapshot.ProfitAmount.Decimal, order, ledgerEntries)
+}
+
+func profitStatus(eligible bool, profit decimal.Decimal, order orderdomain.Order, ledgerEntries []resellerdomain.LedgerEntry) string {
+	if !eligible || profit.LessThanOrEqual(decimal.Zero) {
 		return resellercontract.ProfitStatusUnavailable
 	}
 	switch order.Status {

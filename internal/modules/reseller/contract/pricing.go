@@ -30,8 +30,24 @@ type OrderPricingContext struct {
 	ProfitEligible    bool
 	ProfitBlockReason string
 	Items             []OrderPricingItem
+	Shares            []OrderPricingShare
 	PricingSnapshot   jsonmap.JSON
 	RiskSnapshot      jsonmap.JSON
+}
+
+// OrderPricingShare 是某一级上级在本单里的供货收益，按从近到远排列。
+type OrderPricingShare struct {
+	ResellerID        uint
+	DownlineID        uint
+	ProfitBlockReason string
+	// Items 与 OrderPricingContext.Items 下标一致。
+	Items []OrderPricingShareItem
+}
+
+// OrderPricingShareItem 是上级在单个订单行上的拿货单价与供货单价。
+type OrderPricingShareItem struct {
+	CostUnitAmount   decimal.Decimal
+	SupplyUnitAmount decimal.Decimal
 }
 
 // OrderPricingItem 分销下单定价明细行。
@@ -66,6 +82,7 @@ type DisplayPriceResult struct {
 type DisplayPricingBatch struct {
 	Tenant            TenantContext
 	Profile           *resellerdomain.Profile
+	Chain             ProfileChain
 	SettingsByProduct map[uint][]resellerdomain.ProductSetting
 }
 
@@ -114,6 +131,53 @@ func (ctx *OrderPricingContext) BuildSnapshot(orderID uint, now time.Time) *rese
 		CreatedAt:           now,
 		UpdatedAt:           now,
 	}
+}
+
+// BuildShares 构造各级上级的供货收益记录；须在订单行 ID 绑定完成后调用。
+func (ctx *OrderPricingContext) BuildShares(orderID uint, now time.Time) []resellerdomain.OrderShare {
+	if ctx == nil {
+		return nil
+	}
+	rows := make([]resellerdomain.OrderShare, 0, len(ctx.Shares))
+	for _, share := range ctx.Shares {
+		costTotal, supplyTotal := decimal.Zero, decimal.Zero
+		items := make([]interface{}, 0, len(share.Items))
+		for i, unit := range share.Items {
+			if i >= len(ctx.Items) {
+				break
+			}
+			line := ctx.Items[i]
+			quantity := decimal.NewFromInt(int64(line.Quantity))
+			cost := unit.CostUnitAmount.Mul(quantity).Round(2)
+			supply := unit.SupplyUnitAmount.Mul(quantity).Round(2)
+			costTotal = costTotal.Add(cost)
+			supplyTotal = supplyTotal.Add(supply)
+			items = append(items, jsonmap.JSON{
+				"product_id":         line.ProductID,
+				"sku_id":             line.SKUID,
+				"quantity":           line.Quantity,
+				"child_order_id":     line.ChildOrderID,
+				"order_item_id":      line.OrderItemID,
+				"cost_unit_amount":   MoneyString(unit.CostUnitAmount),
+				"supply_unit_amount": MoneyString(unit.SupplyUnitAmount),
+				"profit_amount":      MoneyString(supply.Sub(cost)),
+			})
+		}
+		rows = append(rows, resellerdomain.OrderShare{
+			OrderID:           orderID,
+			ResellerID:        share.ResellerID,
+			DownlineID:        share.DownlineID,
+			Currency:          ctx.Currency,
+			CostAmount:        money.FromDecimal(costTotal),
+			SupplyAmount:      money.FromDecimal(supplyTotal),
+			ProfitAmount:      money.FromDecimal(supplyTotal.Sub(costTotal)),
+			ProfitBlockReason: share.ProfitBlockReason,
+			ItemsJSON:         jsonmap.JSON{"items": items},
+			CreatedAt:         now,
+			UpdatedAt:         now,
+		})
+	}
+	return rows
 }
 
 // BuildPricingSnapshotJSON 生成定价快照 JSON。
