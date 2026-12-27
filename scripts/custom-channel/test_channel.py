@@ -44,6 +44,28 @@ class MergePolicy(unittest.TestCase):
 
 
 class ChannelPolicy(unittest.TestCase):
+    def test_rotate_only_unused_uninstalled_verified_downloads(self):
+        old = "v1.6.2+custom.13"
+        new = "v1.6.2+custom.14"
+        image = "sha256:" + "a" * 64
+        for current, found, used, remove in [(12, image, b"", True), (13, image, b"", False),
+                                             (12, "changed", b"", False), (12, image, b"container", False)]:
+            with self.subTest(current=current, found=found, used=used), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "latest.json").write_text('{"version":"v1.6.2+custom.14"}')
+                (root / "last-download").write_text(old)
+                with patch.multiple(channel, ROOT=root, PUBLIC=root), \
+                        patch.object(channel, "running_version", return_value=f"v1.6.2+custom.{current}"), \
+                        patch.object(channel, "verify", return_value={"version": old, "image_id": image}), \
+                        patch.object(subprocess, "check_output", side_effect=[found.encode(), used]), \
+                        patch.object(subprocess, "run") as run:
+                    pull.rotate(new)
+                    if remove:
+                        run.assert_called_once_with(["docker", "image", "rm", channel.tag(old)], check=True, timeout=30)
+                    else:
+                        run.assert_not_called()
+                    self.assertEqual((root / "last-download").read_text(), new)
+
     def test_only_stable_custom_tags_in_numeric_order(self):
         def entry(tag, draft=False, preview=False):
             return {"tag_name": tag, "draft": draft, "prerelease": preview}

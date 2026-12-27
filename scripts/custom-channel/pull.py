@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 from urllib.parse import urlsplit
@@ -60,6 +61,30 @@ class Stream:
         return self.header.read(size) or self.archive.read(size)
 
 
+def rotate(target):
+    """Only expire our last download if it was superseded without being installed."""
+    with channel.locked():
+        latest = json.loads((channel.PUBLIC / "latest.json").read_bytes())["version"]
+        if latest != target:
+            return
+        record = channel.ROOT / "last-download"
+        if record.exists():
+            previous = record.read_text()
+            current = channel.version_key(channel.running_version())
+            if current < channel.version_key(previous) < channel.version_key(target):
+                release = channel.verify(channel.ROOT / "releases" / previous)
+                channel.require(release["version"] == previous, "unexpected candidate")
+                image = channel.tag(previous)
+                found = subprocess.check_output(
+                    ["docker", "image", "ls", "--no-trunc", "-q", image], timeout=10)
+                if found.decode().strip() == release["image_id"]:
+                    used = subprocess.check_output(
+                        ["docker", "ps", "-aq", "--filter", "ancestor=" + release["image_id"]], timeout=10)
+                    if not used.strip():
+                        subprocess.run(["docker", "image", "rm", image], check=True, timeout=30)
+        channel.atomic(record, target.encode())
+
+
 def main():
     candidate = newest(json.loads(small(RELEASES, 4 * 1024**2)))
     if not candidate:
@@ -82,6 +107,7 @@ def main():
         channel.require(release["version"] == target, "unexpected signed version")
     with download(prefix + "image.tar.gz") as archive:
         channel.publish(Stream(manifest, signature, archive))
+    rotate(target)
 
 
 if __name__ == "__main__":
