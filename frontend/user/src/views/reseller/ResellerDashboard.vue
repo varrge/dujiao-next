@@ -59,6 +59,8 @@
       <ResellerSalesMetrics v-if="stats" :stats="stats" />
       <p v-else role="alert" class="text-sm text-muted-foreground">{{ t('resellerConsole.sales.failed') }}</p>
 
+      <ResellerCommissionTrend v-model:currency="commissionCurrency" :trend="dashboard?.commission_trend" />
+
       <!-- 开店清单 -->
       <Card class="p-5">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -244,6 +246,7 @@ import { Card } from '@/components/ui/card'
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { resellerAPI } from '../../api'
 import type { ResellerDomainData, ResellerSiteConfigSnapshotData } from '../../api/types'
+import ResellerCommissionTrend from '../../components/reseller-console/ResellerCommissionTrend.vue'
 import ResellerDataTable from '../../components/reseller-console/ResellerDataTable.vue'
 import ResellerDonut from '../../components/reseller-console/ResellerDonut.vue'
 import ResellerSalesMetrics from '../../components/reseller-console/ResellerSalesMetrics.vue'
@@ -267,8 +270,8 @@ import {
 
 const { t, te } = useI18n()
 const { loading: profileLoading, snapshot: profileSnapshot, state: profileState, load: loadProfile } = useResellerProfile()
-const finance = useResellerFinance()
-const { dashboardLoading, dashboard, loadDashboard } = finance
+const { dashboardLoading, dashboard, loadDashboard } = useResellerFinance({ include_trend: true })
+const commissionCurrency = ref('')
 const { loading: ordersLoading, rows: recentOrders, stats, load: loadOrders, loadStats } = useResellerOrders()
 const setupLoading = ref(false)
 const siteSnapshot = ref<ResellerSiteConfigSnapshotData | null>(null)

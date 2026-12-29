@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 )
 
 type financeServiceStub struct {
@@ -26,7 +28,10 @@ type financeServiceStub struct {
 	err       error
 }
 
-func (s financeServiceStub) GetUserFinanceDashboard(userID uint) (resellermodule.UserFinanceDashboard, error) {
+func (s financeServiceStub) GetUserFinanceDashboard(userID uint, includeTrend bool) (resellermodule.UserFinanceDashboard, error) {
+	if !includeTrend {
+		s.dashboard.CommissionTrend = nil
+	}
 	return s.dashboard, s.err
 }
 
@@ -60,6 +65,49 @@ func (s financeServiceStub) ListAdminWithdrawRequests(filter resellermodule.Admi
 
 func (s financeServiceStub) ReviewWithdraw(adminID, withdrawID uint, action, reason string, fee money.Amount) (*resellerdomain.WithdrawRequest, error) {
 	return nil, s.err
+}
+
+func TestUserFinanceDashboardCommissionTrendOptIn(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	stub := financeServiceStub{dashboard: resellermodule.UserFinanceDashboard{
+		Opened: true,
+		CommissionTrend: &resellermodule.CommissionTrend{
+			AsOf: time.Date(2026, 1, 5, 15, 30, 0, 0, time.FixedZone("CST", 8*60*60)),
+			Currencies: []resellermodule.CurrencyCommissionTrend{{
+				Currency: "CNY",
+				Daily:    []resellermodule.CommissionPoint{{Start: "2026-01-05", Net: money.FromDecimal(decimal.RequireFromString("12.30"))}},
+			}},
+		},
+	}}
+	h := userhttp.NewUserFinanceHandler(stub, stub)
+	for _, query := range []string{"", "?include_trend=false", "?include_trend=true", "?include_trend=invalid"} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/reseller/dashboard"+query, nil)
+		c.Set("user_id", uint(9))
+		h.GetDashboard(c)
+		var resp struct {
+			StatusCode int                        `json:"status_code"`
+			Data       map[string]json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if query == "?include_trend=invalid" {
+			if resp.StatusCode != response.CodeBadRequest {
+				t.Fatalf("bad query accepted: %s", recorder.Body)
+			}
+			continue
+		}
+		trend, ok := resp.Data["commission_trend"]
+		if resp.StatusCode != 0 || ok != (query == "?include_trend=true") {
+			t.Fatalf("query %q got %s", query, recorder.Body)
+		}
+		if ok && (!bytes.Contains(trend, []byte(`"as_of":"2026-01-05T15:30:00+08:00"`)) ||
+			!bytes.Contains(trend, []byte(`"net":"12.30"`)) || !bytes.Contains(trend, []byte(`"yesterday_same_time":"0.00"`))) {
+			t.Fatalf("unexpected commission trend: %s", trend)
+		}
+	}
 }
 
 func TestUserFinanceHandlerMapsWithdrawError(t *testing.T) {

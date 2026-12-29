@@ -56,7 +56,7 @@ export const resellerAPI = {
         userApi.post(`/reseller/product-settings/${productId}/preview`, data),
     resetProductSetting: (productId: number, skuId = 0) =>
         userApi.delete(`/reseller/product-settings/${productId}`, { params: { sku_id: skuId } }),
-    dashboard: () => userApi.get('/reseller/dashboard'),
+    dashboard: (params?: { include_trend?: boolean }) => userApi.get('/reseller/dashboard', { params }),
     orders: (params?: ResellerOrderListParams) => userApi.get('/reseller/orders', { params }),
     orderStats: (params?: ResellerOrderStatsParams) => userApi.get('/reseller/orders/stats', { params }),
     orderDetail: (orderNo: string) => userApi.get(`/reseller/orders/${encodeURIComponent(orderNo)}`),

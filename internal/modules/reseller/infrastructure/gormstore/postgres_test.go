@@ -17,6 +17,21 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestCommissionPeriodTotalsPostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("TEST_POSTGRES_DSN not set")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&userdomain.User{}, &resellerdomain.Profile{}, &resellerdomain.LedgerEntry{}); err != nil {
+		t.Fatal(err)
+	}
+	assertCommissionPeriodTotals(t, db)
+}
+
 func TestResellerRepositoryPostgresActiveUniqueIndex(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {

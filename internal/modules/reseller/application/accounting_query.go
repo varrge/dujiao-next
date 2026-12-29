@@ -3,10 +3,11 @@ package application
 import (
 	"errors"
 	"strings"
+	"time"
 
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
-
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
+	"github.com/dujiao-next/internal/shared/money"
 )
 
 // AccountingQueryService 分销财务只读查询用例。
@@ -60,7 +61,7 @@ func (s *AccountingQueryService) getProfileByUserID(userID uint) (*resellerdomai
 	return profile, nil
 }
 
-func (s *AccountingQueryService) GetUserFinanceDashboard(userID uint) (resellercontract.UserFinanceDashboard, error) {
+func (s *AccountingQueryService) GetUserFinanceDashboard(userID uint, includeTrend bool) (resellercontract.UserFinanceDashboard, error) {
 	profile, err := s.getProfileByUserID(userID)
 	if errors.Is(err, resellercontract.ErrNotOpened) {
 		return resellercontract.UserFinanceDashboard{Opened: false}, nil
@@ -80,15 +81,79 @@ func (s *AccountingQueryService) GetUserFinanceDashboard(userID uint) (resellerc
 	if err != nil {
 		return resellercontract.UserFinanceDashboard{}, err
 	}
+	var trend *resellercontract.CommissionTrend
+	if includeTrend {
+		trend, err = s.commissionTrend(profile.ID, commissions, time.Now())
+		if err != nil {
+			return resellercontract.UserFinanceDashboard{}, err
+		}
+	}
 	withdrawEnabled, withdrawDisabledReason := WithdrawAvailability(profile)
 	return resellercontract.UserFinanceDashboard{
 		Commissions:            commissions,
+		CommissionTrend:        trend,
 		Opened:                 true,
 		Profile:                profile,
 		Balances:               balances,
 		WithdrawEnabled:        withdrawEnabled,
 		WithdrawDisabledReason: withdrawDisabledReason,
 	}, nil
+}
+
+func (s *AccountingQueryService) commissionTrend(resellerID uint, summaries []resellercontract.CommissionSummary, now time.Time) (*resellercontract.CommissionTrend, error) {
+	trend := &resellercontract.CommissionTrend{
+		AsOf:       now,
+		Currencies: make([]resellercontract.CurrencyCommissionTrend, 0, len(summaries)),
+	}
+	if len(summaries) == 0 {
+		return trend, nil
+	}
+
+	const days, weeks = 7, 8
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	daysSinceMonday := (int(today.Weekday()) + 6) % 7
+	monday := today.AddDate(0, 0, -daysSinceMonday)
+	periods := make([]resellercontract.CommissionPeriod, 0, days+weeks+2)
+	// 自然日、自然周用本地日历划分，今日和本周只算到查询时刻。
+	addPeriods := func(start time.Time, count, step int) {
+		for i := count - 1; i >= 0; i-- {
+			from := start.AddDate(0, 0, -i*step)
+			end := from.AddDate(0, 0, step)
+			if i == 0 {
+				end = now
+			}
+			periods = append(periods, resellercontract.CommissionPeriod{Start: from, End: end})
+		}
+	}
+	addPeriods(today, days, 1)
+	addPeriods(monday, weeks, 7)
+	periods = append(periods,
+		resellercontract.CommissionPeriod{Start: today.AddDate(0, 0, -1), End: now.AddDate(0, 0, -1)},
+		resellercontract.CommissionPeriod{Start: monday.AddDate(0, 0, -7), End: now.AddDate(0, 0, -7)},
+	)
+	totals, err := s.store.CommissionPeriodTotals(resellerID, periods)
+	if err != nil {
+		return nil, err
+	}
+	// 沿用累计佣金的币种和顺序，确保近期无流水的币种也展示完整的零值序列。
+	for _, summary := range summaries {
+		values := totals[summary.Currency]
+		if values == nil {
+			values = make([]money.Amount, len(periods))
+		}
+		points := make([]resellercontract.CommissionPoint, days+weeks)
+		for i := range points {
+			points[i] = resellercontract.CommissionPoint{Start: periods[i].Start.Format(time.DateOnly), Net: values[i]}
+		}
+		trend.Currencies = append(trend.Currencies, resellercontract.CurrencyCommissionTrend{
+			Currency:          summary.Currency,
+			Daily:             points[:days],
+			Weekly:            points[days:],
+			YesterdaySameTime: values[days+weeks],
+			LastWeekSameTime:  values[days+weeks+1],
+		})
+	}
+	return trend, nil
 }
 
 func (s *AccountingQueryService) ListUserBalanceAccounts(userID uint, filter resellercontract.UserBalanceAccountListFilter) ([]resellerdomain.BalanceAccount, int64, error) {

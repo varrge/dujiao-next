@@ -16,7 +16,7 @@ export type ResellerFinanceListParams = {
   order_id?: number
 }
 
-export const useResellerFinance = () => {
+export const useResellerFinance = (dashboardParams?: { include_trend?: boolean }) => {
   const dashboardLoading = ref(false)
   const balanceLoading = ref(false)
   const ledgerLoading = ref(false)
@@ -34,7 +34,7 @@ export const useResellerFinance = () => {
   const loadDashboard = async () => {
     dashboardLoading.value = true
     try {
-      const response = await resellerAPI.dashboard()
+      const response = await resellerAPI.dashboard(dashboardParams)
       dashboard.value = response.data.data || null
     } catch {
       dashboard.value = null

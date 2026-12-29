@@ -175,6 +175,54 @@ func TestSalesStatsRefundsSplitsAndCurrencies(t *testing.T) {
 	}
 }
 
+func TestCommissionPeriodTotals(t *testing.T) {
+	assertCommissionPeriodTotals(t, openResellerAccountingRepoTestDB(t))
+}
+
+func assertCommissionPeriodTotals(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	profile, other := seedResellerAccountingProfile(t, db), seedResellerAccountingProfile(t, db)
+	monday := time.Date(2026, 1, 5, 0, 0, 0, 0, time.FixedZone("CST", 8*60*60))
+	noon := monday.Add(12 * time.Hour)
+	yesterday := monday.AddDate(0, 0, -1)
+	entry := func(at time.Time, amount string) resellerdomain.LedgerEntry {
+		return resellerdomain.LedgerEntry{
+			ResellerID: profile.ID, Currency: "CNY", Status: resellerdomain.LedgerStatusAvailable,
+			Type: resellerdomain.LedgerTypeOrderProfit, Amount: money.FromDecimal(decimal.RequireFromString(amount)), CreatedAt: at,
+		}
+	}
+	rows := []resellerdomain.LedgerEntry{
+		entry(monday.UTC(), "3.11"), entry(monday.Add(time.Minute), "2.22"),
+		entry(monday.Add(time.Hour), "-6.01"), entry(monday, "8.88"),
+		entry(yesterday.Add(time.Hour), "0.01"), entry(yesterday.Add(13*time.Hour), "0.02"),
+		entry(monday, "900"), entry(monday, "800"), entry(monday, "700"), entry(monday, "600"),
+		entry(noon.UTC(), "500"), entry(yesterday.Add(-time.Microsecond), "400"),
+	}
+	rows[0].Status = resellerdomain.LedgerStatusWithdrawn
+	rows[1].SupplyIncome, rows[1].Status = true, resellerdomain.LedgerStatusPendingConfirm
+	rows[2].Type = resellerdomain.LedgerTypeRefundDeduct
+	rows[3].Currency = "USD"
+	rows[6].ResellerID = other.ID
+	rows[7].Status = resellerdomain.LedgerStatusCanceled
+	rows[8].DeletedAt = &noon
+	rows[9].Type = "adjustment"
+	for i := range rows {
+		rows[i].IdempotencyKey = fmt.Sprintf("commission-period-%d-%d", profile.ID, i)
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	totals, err := New(db).CommissionPeriodTotals(profile.ID, []resellercontract.CommissionPeriod{
+		{Start: monday, End: noon}, {Start: yesterday, End: monday}, {Start: yesterday, End: noon.AddDate(0, 0, -1)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(totals) != 2 || fmt.Sprint(totals["CNY"]) != "[-0.68 0.03 0.01]" || fmt.Sprint(totals["USD"]) != "[8.88 0.00 0.00]" {
+		t.Fatalf("unexpected net commissions: %v", totals)
+	}
+}
+
 func TestResellerAccountingRepositoryLedgerIdempotency(t *testing.T) {
 	db := openResellerAccountingRepoTestDB(t)
 	profile := seedResellerAccountingProfile(t, db)

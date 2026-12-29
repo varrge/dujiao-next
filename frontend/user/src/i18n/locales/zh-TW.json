@@ -1455,6 +1455,19 @@
       "confirmMarkup": "將向 R#{id} 供應所有未設固定價的可供商品，加價為你進貨價的 {rate}%。0% 表示按成本供貨。確認儲存？",
       "clearMarkup": "取消 R#{id} 的預設供貨？僅保留商品和規格固定價。"
     },
+    "commissionTrend": {
+      "title": "佣金趨勢",
+      "daily": "今日佣金",
+      "weekly": "本週佣金",
+      "days": "近 7 天",
+      "weeks": "近 8 週",
+      "vsDay": "較昨日同期",
+      "vsWeek": "較上週同期",
+      "unchanged": "持平",
+      "scope": "按入帳日統計，含供貨收益，已扣退款。每週從週一算起。",
+      "asOf": "截至 {time}",
+      "empty": "暫無佣金紀錄"
+    },
     "sales": {
       "excludes": "不含已取消訂單",
       "paid": "成交訂單",

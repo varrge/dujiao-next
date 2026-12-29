@@ -1455,6 +1455,19 @@
       "confirmMarkup": "Supply all eligible items without fixed prices to R#{id} at your cost plus {rate}%? A rate of 0% supplies at cost.",
       "clearMarkup": "Remove default supply for R#{id}? Only fixed product and SKU prices will remain."
     },
+    "commissionTrend": {
+      "title": "Commission trends",
+      "daily": "Today’s commission",
+      "weekly": "This week’s commission",
+      "days": "Last 7 days",
+      "weeks": "Last 8 weeks",
+      "vsDay": "vs. this time yesterday",
+      "vsWeek": "vs. this time last week",
+      "unchanged": "No change",
+      "scope": "By posting date, including supply earnings and deducting refunds. Weeks start on Monday.",
+      "asOf": "As of {time}",
+      "empty": "No commissions yet"
+    },
     "sales": {
       "excludes": "Excludes canceled orders",
       "paid": "Paid orders",

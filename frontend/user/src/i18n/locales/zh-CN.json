@@ -1403,6 +1403,19 @@
       "confirmMarkup": "将向 R#{id} 供应所有未设固定价的可供商品，加价为你拿货价的 {rate}%。0% 表示按成本供货。确认保存？",
       "clearMarkup": "取消 R#{id} 的默认供货？仅保留商品和规格固定价。"
     },
+    "commissionTrend": {
+      "title": "佣金趋势",
+      "daily": "今日佣金",
+      "weekly": "本周佣金",
+      "days": "近 7 天",
+      "weeks": "近 8 周",
+      "vsDay": "较昨日同期",
+      "vsWeek": "较上周同期",
+      "unchanged": "持平",
+      "scope": "按入账日统计，含供货收益，已扣退款。每周从周一算起。",
+      "asOf": "截至 {time}",
+      "empty": "暂无佣金记录"
+    },
     "sales": {
       "excludes": "不含已取消订单",
       "paid": "成交订单",
