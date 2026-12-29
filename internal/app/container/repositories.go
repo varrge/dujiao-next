@@ -29,6 +29,7 @@ import (
 	procurementgormstore "github.com/dujiao-next/internal/modules/procurement/infrastructure/gormstore"
 	promotiongormstore "github.com/dujiao-next/internal/modules/promotion/infrastructure/gormstore"
 	reconciliationgormstore "github.com/dujiao-next/internal/modules/reconciliation/infrastructure/gormstore"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiongormstore "github.com/dujiao-next/internal/modules/siteconnection/infrastructure/gormstore"
@@ -70,6 +71,7 @@ func (c *Container) initRepositories() error {
 	c.AdminLoginLogRepo = auditloggormstore.NewAdminLoginStore(db)
 	c.DashboardRepo = dashboardgormstore.New(db)
 	c.AffiliateRepo = affiliategormstore.New(db)
+	c.ReferralStore = referralgormstore.New(db)
 	c.ResellerStore = resellergormstore.New(db)
 	c.ApiCredentialRepo = apicredentialgormstore.New(db)
 	c.SiteConnectionRepo = siteconnectiongormstore.New(db)

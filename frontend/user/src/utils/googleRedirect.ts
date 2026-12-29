@@ -38,6 +38,7 @@ export interface GoogleRedirectIntent {
   flow: GoogleRedirectFlow
   returnPath: string
   issuedAt: number
+  referralCode?: string
 }
 
 export interface GoogleRedirectPreparedIntent {
@@ -83,8 +84,10 @@ export const createGoogleRedirectIntent = (
   flow: GoogleRedirectFlow,
   returnPath: unknown,
   issuedAt = Date.now(),
+  referralCode?: string,
 ): GoogleRedirectIntent => ({
   flow,
+  ...(flow === 'login' && typeof referralCode === 'string' && referralCode.trim() ? { referralCode: referralCode.trim() } : {}),
   returnPath: flow === 'bind'
     ? BIND_RETURN_PATH
     : normalizeAuthReturnPath(returnPath),
@@ -131,7 +134,7 @@ export const consumeGoogleRedirectIntent = (
     if (age < 0 || age >= GOOGLE_REDIRECT_INTENT_TTL_MS) return null
 
     const flow = parsed.flow as GoogleRedirectFlow
-    return createGoogleRedirectIntent(flow, parsed.returnPath, Number(parsed.issuedAt))
+    return createGoogleRedirectIntent(flow, parsed.returnPath, Number(parsed.issuedAt), parsed.referralCode)
   } catch {
     return null
   }

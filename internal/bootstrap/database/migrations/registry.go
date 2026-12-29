@@ -37,6 +37,7 @@ import (
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	reconciliationdomain "github.com/dujiao-next/internal/modules/reconciliation/domain"
+	referraldomain "github.com/dujiao-next/internal/modules/referral/domain"
 	resellerstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsstore "github.com/dujiao-next/internal/modules/settings/infrastructure/gormstore"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
@@ -58,6 +59,11 @@ func AutoMigrateForAccountMode(independentAccounts bool) error {
 		&userdomain.User{},
 		&externalidentitydomain.Identity{},
 		&invitecodedomain.InviteCode{},
+		&referraldomain.Policy{},
+		&referraldomain.Account{},
+		&referraldomain.Binding{},
+		&referraldomain.Reservation{},
+		&referraldomain.Entry{},
 		&affiliatedomain.Profile{},
 		&affiliatedomain.Click{},
 		&affiliatedomain.Commission{},

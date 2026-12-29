@@ -97,6 +97,7 @@ func (c *Container) initIntegrationServices() {
 		Deliverer:   downstreamcallbackclient.New(),
 	})
 	c.PaymentService = paymentapp.NewPaymentService(paymentapp.PaymentServiceOptions{
+		Referrals:               c.ReferralStore,
 		OrderStore:              c.OrderStore,
 		ProductRepo:             c.ProductRepo,
 		ProductSKURepo:          c.ProductSKURepo,

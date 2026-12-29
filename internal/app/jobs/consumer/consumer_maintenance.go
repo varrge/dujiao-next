@@ -60,6 +60,13 @@ func (c *Consumer) handleAffiliateOrderPaid(_ context.Context, task *asynq.Task)
 	return c.AffiliateService.HandleOrderPaid(payload.OrderID)
 }
 
+func (c *Consumer) handleReferralSettle(_ context.Context, _ *asynq.Task) error {
+	if c == nil || c.Container == nil || c.ReferralStore == nil {
+		return nil
+	}
+	return c.ReferralStore.SettleDue(0, time.Now())
+}
+
 // handleAffiliateConfirmCommissions 处理分销佣金确认任务。
 func (c *Consumer) handleAffiliateConfirmCommissions(_ context.Context, _ *asynq.Task) error {
 	if c == nil || c.AffiliateService == nil {

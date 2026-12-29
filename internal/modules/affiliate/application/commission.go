@@ -37,7 +37,7 @@ func (s *Service) HandleOrderPaid(orderID uint) error {
 		return err
 	}
 	// 重试任务可能晚于退款/取消执行，此时退款流程已找不到佣金可冲销，不能再生成
-	if order == nil || order.Status == constants.OrderStatusRefunded || order.Status == constants.OrderStatusCanceled {
+	if order == nil || order.ReferralFirstOrder || order.Status == constants.OrderStatusRefunded || order.Status == constants.OrderStatusCanceled {
 		return nil
 	}
 	profile, err := s.resolveAffiliateProfileForOrder(order)
@@ -346,7 +346,7 @@ func (s *Service) calculateCommission(order *orderdomain.Order, globalCommission
 			if !ok {
 				continue
 			}
-			payable := item.TotalPrice.Decimal.Sub(item.CouponDiscount.Decimal).Round(2)
+			payable := item.TotalPrice.Decimal.Sub(item.CouponDiscount.Decimal).Sub(decimal.New(item.CoinsUsed, -2)).Round(2)
 			if payable.LessThanOrEqual(decimal.Zero) {
 				continue
 			}

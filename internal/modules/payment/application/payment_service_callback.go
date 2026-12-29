@@ -542,11 +542,11 @@ func (s *PaymentService) markOrderPaid(tx paymentcontract.Transaction, order *or
 			}
 			order.Status = parentStatus
 		}
-		return nil
-	}
-
-	if err := orderapp.ConsumeManualStockByItems(productRepo, productSKURepo, order.Items); err != nil {
+	} else if err := orderapp.ConsumeManualStockByItems(productRepo, productSKURepo, order.Items); err != nil {
 		return err
+	}
+	if s.referrals != nil || order.CoinsUsed > 0 {
+		return orderapp.PostOrderCoins(tx, order, now)
 	}
 	return nil
 }

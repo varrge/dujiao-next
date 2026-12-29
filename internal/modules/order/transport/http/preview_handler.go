@@ -14,6 +14,7 @@ import (
 	"github.com/dujiao-next/internal/modules/catalog/product/manualform"
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellermodule "github.com/dujiao-next/internal/modules/reseller/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
@@ -86,6 +87,9 @@ type OrderItemRequest struct {
 
 // CreateOrderRequest 用户订单预览/创建请求体（preview 使用）。
 type CreateOrderRequest struct {
+	UseCoins            bool                    `json:"use_coins"`
+	ExpectedCoins       int64                   `json:"expected_coins"`
+	ExpectedTotalCents  int64                   `json:"expected_total_cents"`
 	Items               []OrderItemRequest      `json:"items" binding:"required"`
 	CouponCode          string                  `json:"coupon_code"`
 	AffiliateCode       string                  `json:"affiliate_code"`
@@ -115,6 +119,9 @@ type CreateOrderItem struct {
 
 // CreateOrderInput 用户订单预览输入。
 type CreateOrderInput struct {
+	UseCoins            bool
+	ExpectedCoins       int64
+	ExpectedTotalCents  int64
 	UserID              uint
 	Tenant              resellermodule.TenantContext
 	Items               []CreateOrderItem
@@ -141,6 +148,9 @@ type CreateGuestOrderInput struct {
 
 // OrderPreview 订单金额预览。
 type OrderPreview struct {
+	AvailableCoins          int64              `json:"available_coins"`
+	MaxCoins                int64              `json:"max_coins"`
+	CoinsUsed               int64              `json:"coins_used"`
 	Currency                string             `json:"currency"`
 	OriginalAmount          money.Amount       `json:"original_amount"`
 	MemberDiscountAmount    money.Amount       `json:"member_discount_amount"`
@@ -153,6 +163,7 @@ type OrderPreview struct {
 
 // OrderPreviewItem 订单项金额预览。
 type OrderPreviewItem struct {
+	CoinsUsed          int64             `json:"coins_used"`
 	ProductID          uint              `json:"product_id"`
 	SKUID              uint              `json:"sku_id"`
 	TitleJSON          jsonmap.JSON      `json:"title"`
@@ -202,6 +213,7 @@ func (h *PreviewHandler) PreviewOrder(c *gin.Context) {
 	}
 
 	preview, err := h.orders.PreviewOrder(CreateOrderInput{
+		UseCoins:            req.UseCoins,
 		UserID:              uid,
 		Tenant:              tenantFromRequest(c),
 		Items:               mapOrderItems(req.Items),
@@ -332,6 +344,7 @@ var guestOrderCreateExtraErrorRules = []mappedError{
 }
 
 var userOrderCommonErrorRules = []mappedError{
+	{target: referralcontract.ErrCoinsChanged, code: response.CodeBadRequest, key: "error.referral_coins_changed"},
 	{target: ErrProductSKURequired, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productcontract.ErrProductSKUInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},
 	{target: productdomain.ErrPurchaseQuantityInvalid, code: response.CodeBadRequest, key: "error.order_item_invalid"},

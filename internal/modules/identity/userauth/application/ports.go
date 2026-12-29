@@ -25,6 +25,8 @@ type AuthTransaction interface {
 	CreateUser(user *userdomain.User) error
 	// ConsumeInviteCode 原子核销一次邀请码，返回其 ID；不存在或不可用时返回 0。
 	ConsumeInviteCode(code string, now time.Time) (uint, error)
+	// BindReferral 在建号事务内复核好友码并绑定邀请关系。
+	BindReferral(inviteeID uint, code string, now time.Time) error
 	UpdateUser(user *userdomain.User) error
 	GetIdentityByProviderUserID(siteResellerID uint, provider, providerUserID string) (*externalidentitydomain.Identity, error)
 	GetIdentityByUserProvider(userID uint, provider string) (*externalidentitydomain.Identity, error)

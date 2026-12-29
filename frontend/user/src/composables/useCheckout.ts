@@ -6,6 +6,7 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { guestOrderAPI, userOrderAPI, walletAPI, type CaptchaPayload } from '../api'
+import { coinConfirmation, coinCount, itemPayableCents } from '../utils/referral'
 import { resolveCheckoutChannel } from '../utils/checkoutChannel'
 import { debounceAsync } from '../utils/debounce'
 import { type PageAlert } from '../utils/alerts'
@@ -83,6 +84,7 @@ export function useCheckout() {
   // Once the buyer chooses, never silently substitute a different channel.
   const manuallySelected = ref(false)
   const useBalance = ref(false)
+  const useCoins = ref(false)
   const walletLoading = ref(false)
   const walletBalance = ref('0')
 
@@ -255,6 +257,12 @@ export function useCheckout() {
   const previewWholesale = computed(() => preview.value?.wholesale_discount_amount ?? '0')
   const previewMemberDiscount = computed(() => preview.value?.member_discount_amount ?? '0')
   const previewTotal = computed(() => preview.value?.total_amount ?? totalAmount.value)
+  const coinEligible = computed(() => userAuthStore.isAuthenticated && appStore.tenantMode === 'main' && previewCurrency.value === 'CNY')
+  const coinOffer = computed(() => {
+    const max = coinCount(preview.value?.max_coins)
+    if (!coinEligible.value || (!max && !useCoins.value)) return null
+    return { available: coinCount(preview.value?.available_coins), used: coinCount(preview.value?.coins_used), max }
+  })
   const checkoutItemCurrency = computed(() => previewCurrency.value)
 
   const previewItemsByKey = computed(() => {
@@ -594,7 +602,8 @@ export function useCheckout() {
 
   const canSubmit = computed(() => {
     if (syncingStock.value) return false
-    if (submitting.value) return false
+    if (submitting.value || previewLoading.value || couponRefreshing.value) return false
+    if (useCoins.value && !coinOffer.value?.used) return false
     if (cartItems.value.length === 0) return false
     if (!manualFormValidation.value.valid) return false
     if (cartItems.value.some((item) => itemStockExceeded(item))) return false
@@ -617,6 +626,7 @@ export function useCheckout() {
 
   const submitBlockedReason = computed(() => {
     if (syncingStock.value) return t('checkout.stockSyncing')
+    if (useCoins.value && !previewLoading.value && !coinOffer.value?.used) return t('referral.changed')
     if (cartItems.value.length === 0) return t('checkout.errors.emptyCart')
     if (!manualFormValidation.value.valid) {
       return manualFormValidation.value.firstError || t('checkout.errors.manualFormInvalid')
@@ -673,6 +683,7 @@ export function useCheckout() {
   }))
 
   const buildOrderPayload = () => ({
+    ...(coinEligible.value ? { use_coins: useCoins.value } : {}),
     coupon_code: normalizedCouponCode.value || undefined,
     affiliate_code: getAffiliateCode() || undefined,
     affiliate_visitor_key: getAffiliateVisitorKey() || undefined,
@@ -824,6 +835,9 @@ export function useCheckout() {
     }
 
     submitting.value = true
+    const selectedCoins = useCoins.value
+    const confirmedCoins = coinOffer.value?.used || 0
+    const confirmedTotal = amountToCents(preview.value?.total_amount)
     try {
       await loadPreviewNow()
       if (previewError.value) {
@@ -831,8 +845,17 @@ export function useCheckout() {
         return
       }
 
+      // Never silently accept a different discount when rechecking at submit time.
+      const confirmation = selectedCoins
+        ? coinConfirmation(confirmedCoins, confirmedTotal, coinOffer.value?.used || 0, amountToCents(preview.value?.total_amount))
+        : undefined
+      if (confirmation === null || selectedCoins !== useCoins.value) {
+        error.value = t('referral.changed')
+        return
+      }
       const payload = {
         ...buildOrderPayload(),
+        ...confirmation,
         channel_id: requiresOnlineChannel.value ? (selectedChannelId.value || undefined) : undefined,
         use_balance: useBalance.value,
       }
@@ -888,6 +911,15 @@ export function useCheckout() {
     },
     { deep: true }
   )
+
+  watch(coinEligible, eligible => {
+    if (!eligible) useCoins.value = false
+  })
+
+  watch(useCoins, () => {
+    error.value = ''
+    void loadPreviewNow()
+  })
 
   watch(walletOnlyPayment, (v) => {
     if (v) useBalance.value = true
@@ -1009,7 +1041,7 @@ export function useCheckout() {
     const previewPayableCents = amountToCents(previewItem?.total_price)
     if (previewPayableCents !== null) {
       const couponDiscountCents = amountToCents(previewItem?.coupon_discount_amount) || 0
-      return Math.max(0, previewPayableCents - couponDiscountCents)
+      return itemPayableCents(previewPayableCents, couponDiscountCents, previewItem?.coins_used)
     }
     const wholesaleSubtotal = cartItemWholesaleSubtotalCents(item)
     if (wholesaleSubtotal !== null) return wholesaleSubtotal
@@ -1168,6 +1200,8 @@ export function useCheckout() {
     previewWholesale,
     previewMemberDiscount,
     previewTotal,
+    coinOffer,
+    useCoins,
     previewLoading,
     couponRefreshing,
     previewStatusText,

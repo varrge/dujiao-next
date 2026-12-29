@@ -43,6 +43,7 @@ type googleRedirectHandlerService struct {
 	popupResult         *AuthLoginResult
 	popupErr            error
 	popupCalls          int
+	referralCode        string
 }
 
 type googleRedirectAuditRecorder struct {
@@ -72,7 +73,8 @@ func (r *googleRedirectAuditRecorder) Record(
 	r.source = source
 }
 
-func (s *googleRedirectHandlerService) LoginWithGoogle(context.Context, string) (*AuthLoginResult, error) {
+func (s *googleRedirectHandlerService) LoginWithGoogle(_ context.Context, _ string, referralCode string) (*AuthLoginResult, error) {
+	s.referralCode = referralCode
 	s.popupCalls++
 	return s.popupResult, s.popupErr
 }
@@ -110,10 +112,12 @@ func (s *googleRedirectHandlerService) CompleteGoogleRedirect(
 }
 
 func (s *googleRedirectHandlerService) ExchangeGoogleRedirectLogin(
-	context.Context,
-	string,
-	GoogleRedirectTenant,
+	_ context.Context,
+	_ string,
+	_ GoogleRedirectTenant,
+	referralCode string,
 ) (*AuthLoginResult, error) {
+	s.referralCode = referralCode
 	s.exchangeLoginCalls++
 	return s.exchangeLoginResult, s.exchangeLoginErr
 }
@@ -131,7 +135,7 @@ func (s *googleRedirectHandlerService) ExchangeGoogleRedirectBind(
 	return &GoogleBindingResult{}, nil
 }
 
-func (s *googleBodyLimitService) LoginWithGoogle(context.Context, string) (*AuthLoginResult, error) {
+func (s *googleBodyLimitService) LoginWithGoogle(context.Context, string, string) (*AuthLoginResult, error) {
 	s.loginCalls++
 	return nil, nil
 }
@@ -171,6 +175,7 @@ func (*googleBodyLimitService) ExchangeGoogleRedirectLogin(
 	context.Context,
 	string,
 	GoogleRedirectTenant,
+	string,
 ) (*AuthLoginResult, error) {
 	return nil, nil
 }
@@ -736,6 +741,28 @@ func assertGoogleRedirectSecurityHeaders(t *testing.T, recorder *httptest.Respon
 	} {
 		if got := recorder.Header().Get(header); got != expected {
 			t.Fatalf("%s = %q, want %q", header, got, expected)
+		}
+	}
+}
+
+func TestGoogleReferralAndInviteChallenge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	invite := &AuthLoginResult{InviteRequired: true, InviteTicket: "test-ticket"}
+	service := &googleRedirectHandlerService{popupResult: invite, exchangeLoginResult: invite}
+	handler := NewUserGoogleHandler(service, nil)
+	router := gin.New()
+	router.POST("/google/login", handler.UserGoogleLogin)
+	router.POST("/google/redirect/exchange", handler.ExchangeGoogleRedirectLogin)
+	for _, path := range []string{"/google/login", "/google/redirect/exchange"} {
+		service.referralCode = ""
+		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"credential":"ok","referral_code":"FRIEND"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: googleRedirectHandoffCookieName, Value: testGoogleRedirectHandle('g')})
+		request = request.WithContext(resellercontract.WithTenantContext(request.Context(), resellercontract.MainTenantContext("shop.example.com")))
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if service.referralCode != "FRIEND" || !strings.Contains(recorder.Body.String(), `"invite_ticket":"test-ticket"`) {
+			t.Fatalf("%s did not preserve referral or return pending invitation: %s", path, recorder.Body.String())
 		}
 	}
 }

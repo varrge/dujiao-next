@@ -17,6 +17,8 @@ import (
 	fulfillmentcontract "github.com/dujiao-next/internal/modules/fulfillment/contract"
 	fulfillmentgormstore "github.com/dujiao-next/internal/modules/fulfillment/infrastructure/gormstore"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
@@ -88,6 +90,10 @@ func (tx transaction) Wallets() walletcontract.Transaction {
 
 func (tx transaction) Affiliates() affiliatecontract.Store {
 	return affiliategormstore.New(tx.db)
+}
+
+func (tx transaction) Referrals() referralcontract.Transaction {
+	return referralgormstore.New(tx.db)
 }
 
 func (tx transaction) ResellerOrders() ordercontract.ResellerOrderStore {

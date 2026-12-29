@@ -39,8 +39,8 @@ type TelegramBindingResult struct {
 
 // UserTelegramService 是 Telegram widget/MiniApp 端点所需的最小端口。
 type UserTelegramService interface {
-	LoginWithTelegram(ctx context.Context, payload TelegramAuthPayload) (*AuthLoginResult, error)
-	LoginWithTelegramMiniApp(ctx context.Context, initData string) (*AuthLoginResult, error)
+	LoginWithTelegram(ctx context.Context, payload TelegramAuthPayload, referralCode string) (*AuthLoginResult, error)
+	LoginWithTelegramMiniApp(ctx context.Context, initData, referralCode string) (*AuthLoginResult, error)
 	GetTelegramBinding(ctx context.Context, userID uint) (*TelegramBindingResult, error)
 	BindTelegram(ctx context.Context, userID uint, payload TelegramAuthPayload) (*externalidentitydomain.Identity, error)
 	BindTelegramMiniApp(ctx context.Context, userID uint, initData string) (*externalidentitydomain.Identity, error)
@@ -62,19 +62,15 @@ func NewUserTelegramHandler(service UserTelegramService, recorder LoginRecorder)
 
 // UserTelegramLoginRequest Telegram 登录请求。
 type UserTelegramLoginRequest struct {
-	ID        int64  `json:"id" binding:"required"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Username  string `json:"username"`
-	PhotoURL  string `json:"photo_url"`
-	AuthDate  int64  `json:"auth_date" binding:"required"`
-	Hash      string `json:"hash" binding:"required"`
+	UserBindTelegramRequest
+	ReferralCode string `json:"referral_code"`
 }
 
 // UserTelegramMiniAppAuthRequest Telegram Mini App 鉴权请求。
 type UserTelegramMiniAppAuthRequest struct {
 	InitData      string `json:"init_data"`
 	InitDataCamel string `json:"initData"`
+	ReferralCode  string `json:"referral_code"`
 }
 
 // UserBindTelegramRequest 绑定 Telegram 请求。
@@ -95,10 +91,6 @@ func (r UserTelegramMiniAppAuthRequest) initData() string {
 	return strings.TrimSpace(r.InitDataCamel)
 }
 
-func (r UserTelegramLoginRequest) payload() TelegramAuthPayload {
-	return TelegramAuthPayload(r)
-}
-
 func (r UserBindTelegramRequest) payload() TelegramAuthPayload {
 	return TelegramAuthPayload(r)
 }
@@ -112,6 +104,7 @@ type telegramLoginErrorRule struct {
 }
 
 var telegramLoginErrorRules = []telegramLoginErrorRule{
+	{target: ErrReferralCodeInvalid, code: response.CodeBadRequest, key: "error.referral_code_invalid", failReason: constants.LoginLogFailReasonBadRequest},
 	{target: ErrTelegramAuthDisabled, code: response.CodeBadRequest, key: "error.telegram_auth_disabled", failReason: constants.LoginLogFailReasonTelegramConfig},
 	{target: ErrTelegramAuthConfigInvalid, code: response.CodeInternal, key: "error.telegram_auth_config_invalid", failReason: constants.LoginLogFailReasonTelegramConfig, logErr: true},
 	{target: ErrTelegramAuthPayloadInvalid, code: response.CodeBadRequest, key: "error.telegram_auth_payload_invalid", failReason: constants.LoginLogFailReasonTelegramInvalid},
@@ -197,7 +190,7 @@ func (h *UserTelegramHandler) UserTelegramLogin(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
 		return
 	}
-	res, err := h.service.LoginWithTelegram(c.Request.Context(), req.payload())
+	res, err := h.service.LoginWithTelegram(c.Request.Context(), req.payload(), req.ReferralCode)
 	if err != nil {
 		h.respondTelegramLoginError(c, err)
 		return
@@ -213,7 +206,7 @@ func (h *UserTelegramHandler) UserTelegramMiniAppLogin(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
 		return
 	}
-	res, err := h.service.LoginWithTelegramMiniApp(c.Request.Context(), req.initData())
+	res, err := h.service.LoginWithTelegramMiniApp(c.Request.Context(), req.initData(), req.ReferralCode)
 	if err != nil {
 		h.respondTelegramLoginError(c, err)
 		return

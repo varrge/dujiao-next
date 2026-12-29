@@ -16,7 +16,7 @@ const toCents = (amount: number) => Math.round(amount * 100)
 const fromCents = (cents: number) => Number((cents / 100).toFixed(2))
 
 export const itemRevenueAmount = (item: AdminOrderItem) =>
-  toNumber(item.total_price) - toNumber(item.coupon_discount_amount)
+  fromCents(toCents(toNumber(item.total_price)) - toCents(toNumber(item.coupon_discount_amount)) - (item.coins_used || 0))
 
 export const itemCostAmount = (item: AdminOrderItem) =>
   toNumber(item.cost_price) * (item.quantity || 1)

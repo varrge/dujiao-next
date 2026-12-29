@@ -23,6 +23,10 @@
         <span class="text-muted-foreground">{{ t('orderDetail.amountMemberDiscount') }}</span>
         <span class="font-medium text-warning">{{ formatDiscountMoney(order.member_discount_amount, order.currency) }}</span>
       </div>
+      <div v-if="order.coins_used" class="flex items-center justify-between gap-4">
+        <span class="text-muted-foreground">{{ t('referral.applied', { count: order.coins_used }) }}</span>
+        <span class="font-medium text-foreground">−{{ centsToAmount(order.coins_used) }} {{ order.currency }}</span>
+      </div>
       <div v-if="customerFeeApplied" class="flex items-center justify-between gap-4 text-warning">
         <span>{{ t('payment.feeAmountLabel') }}</span>
         <span class="font-semibold">{{ customerFeeAmountDisplay }}</span>
@@ -47,6 +51,7 @@
 </template>
 
 <script setup lang="ts">
+import { centsToAmount } from '@/utils/money'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{

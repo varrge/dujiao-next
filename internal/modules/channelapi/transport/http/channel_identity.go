@@ -5,6 +5,8 @@ import (
 
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,6 +21,7 @@ type telegramIdentityRequest struct {
 	AvatarURL      string `json:"avatar_url"`
 	Locale         string `json:"locale"`
 	InviteCode     string `json:"invite_code"`
+	ReferralCode   string `json:"referral_code" binding:"max=32"`
 }
 
 type telegramBindRequest struct {
@@ -75,6 +78,24 @@ func (h *Handler) ProvisionTelegramIdentity(c *gin.Context) {
 		return
 	}
 	input.InviteCode = strings.TrimSpace(req.InviteCode)
+	input.ReferralCode = strings.TrimSpace(req.ReferralCode)
+	if input.ReferralCode != "" {
+		// Channel routes authenticate the bot but do not run storefront tenant middleware.
+		ctx := c.Request.Context()
+		tenant, ok := resellercontract.TenantFromContext(ctx)
+		if !ok && h.ResolveReferralTenant != nil {
+			var err error
+			tenant, err = h.ResolveReferralTenant(ctx, c.Request)
+			if err != nil {
+				respondChannelError(c, 500, 500, "internal_error", "error.internal_error", err)
+				return
+			}
+		}
+		if !tenant.IsMain || tenant.Unavailable {
+			respondChannelIdentityServiceError(c, referralcontract.ErrInvalidCode)
+			return
+		}
+	}
 
 	user, identity, created, err := h.UserAuthService.ProvisionTelegramChannelIdentity(input)
 	if err != nil {

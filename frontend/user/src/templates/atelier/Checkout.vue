@@ -175,6 +175,7 @@
               <dd class="tabular-nums text-warning">-{{ formatPrice(previewMemberDiscount, previewCurrency) }}</dd>
             </div>
           </dl>
+          <CoinRedemption v-model="useCoins" :offer="coinOffer" :disabled="previewLoading || couponRefreshing || submitting" />
 
           <div class="mt-4 rounded-[14px] border bg-background px-4 py-3.5">
             <div class="flex items-baseline justify-between gap-2">
@@ -291,6 +292,7 @@
 </template>
 
 <script setup lang="ts">
+import CoinRedemption from '@/components/payment/CoinRedemption.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check } from 'lucide-vue-next'
@@ -320,6 +322,7 @@ const {
   checkoutMode, guestEmail, guestPassword, guestEmailValid,
   guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
   guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
+  coinOffer, useCoins,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
   previewLoading, couponRefreshing, previewStatusText, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,

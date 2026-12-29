@@ -1,6 +1,7 @@
 package channelhttp
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -8,12 +9,14 @@ import (
 	externalidentitydomain "github.com/dujiao-next/internal/modules/identity/externalidentity/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 
 	fulfillmentdomain "github.com/dujiao-next/internal/modules/fulfillment/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
 	"github.com/dujiao-next/internal/constants"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
@@ -516,6 +519,9 @@ type inviteIdentityService struct {
 
 func (s *inviteIdentityService) ProvisionTelegramChannelIdentity(input TelegramIdentityInput) (*userdomain.User, *externalidentitydomain.Identity, bool, error) {
 	s.gotCode = input.InviteCode
+	if input.ReferralCode == "UNKNOWN" {
+		return nil, nil, false, referralcontract.ErrInvalidCode
+	}
 	switch input.InviteCode {
 	case "":
 		return nil, nil, false, userauthapp.ErrInviteCodeRequired
@@ -523,6 +529,23 @@ func (s *inviteIdentityService) ProvisionTelegramChannelIdentity(input TelegramI
 		return &userdomain.User{ID: 1}, nil, true, nil
 	default:
 		return nil, nil, false, userauthapp.ErrInviteCodeInvalid
+	}
+}
+
+func TestProvisionTelegramIdentityInvalidReferral(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &inviteIdentityService{}
+	handler := &Handler{Dependencies{UserAuthService: service, ResolveReferralTenant: func(_ context.Context, req *http.Request) (resellercontract.TenantContext, error) {
+		return resellercontract.MainTenantContext(req.Host), nil
+	}}}
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	body := `{"channel_user_id":"1001","invite_code":"GOOD","referral_code":" UNKNOWN "}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/channel/identities/telegram/provision", strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	handler.ProvisionTelegramIdentity(c)
+	if service.gotCode != "GOOD" || recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"error_code":"referral_code_invalid"`) {
+		t.Fatalf("expected separate referral error, got %s", recorder.Body.String())
 	}
 }
 
@@ -644,5 +667,24 @@ func TestGetPaymentChannelsFiltersByUserEligibility(t *testing.T) {
 		if len(payload.Data.Items) != 1 || payload.Data.Items[0].ID != 1 {
 			t.Fatalf("%s: expected only eligible channel 1, got %+v", query, payload.Data.Items)
 		}
+	}
+}
+
+func TestChannelReferralRejectsResellerHostBeforeCreatingUser(t *testing.T) {
+	service := &inviteIdentityService{}
+	handler := &Handler{Dependencies{UserAuthService: service, ResolveReferralTenant: func(_ context.Context, req *http.Request) (resellercontract.TenantContext, error) {
+		if req.Host != "shop.example.test" {
+			t.Fatalf("unexpected host %s", req.Host)
+		}
+		return resellercontract.ResellerTenantContext(req.Host, 2, 5, req.Host), nil
+	}}}
+	router := gin.New()
+	RegisterRoutes(router.Group("/api/v1/channel"), handler)
+	recorder := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "https://shop.example.test/api/v1/channel/identities/telegram/provision", strings.NewReader(`{"channel_user_id":"1001","invite_code":"GOOD","referral_code":"VALID"}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(recorder, req)
+	if service.gotCode != "" || recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "referral_code_invalid") {
+		t.Fatalf("reseller referral was not rejected: %s", recorder.Body.String())
 	}
 }

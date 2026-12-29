@@ -58,6 +58,8 @@ type Service struct {
 	memberLevelSvc        MemberLevelAssigner
 	authUnitOfWork        AuthUnitOfWork
 	inviteCodes           InviteCodeChecker
+	referralCodes         InviteCodeChecker
+	referralCode          string
 }
 
 // WithRegistrationSource 只对本次请求的新建账号记录来源，已有账号登录不改变来源。

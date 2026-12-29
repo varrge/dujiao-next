@@ -24,6 +24,9 @@ type Order struct {
 	PromotionDiscountAmount money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"promotion_discount_amount"`           // 活动价优惠金额
 	WholesaleDiscountAmount money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wholesale_discount_amount"`           // 批发价优惠金额
 	TotalAmount             money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"total_amount"`                        // 实付金额
+	CoinsUsed               int64        `gorm:"not null;default:0" json:"coins_used"`                                             // 本单抵扣的硬币（每枚 1 分）
+	CoinsRefunded           int64        `gorm:"not null;default:0" json:"coins_refunded,omitempty"`                               // 主单累计退回的硬币
+	ReferralFirstOrder      bool         `gorm:"not null;default:false" json:"-"`                                                  // 首单已归属邀请活动，排除推广佣金
 	WalletPaidAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wallet_paid_amount"`                  // 钱包支付金额
 	OnlinePaidAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"online_paid_amount"`                  // 在线支付金额
 	RefundedAmount          money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"refunded_amount"`                     // 已退款金额（退回钱包）

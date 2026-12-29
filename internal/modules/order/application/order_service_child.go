@@ -33,7 +33,7 @@ func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbac
 			return ErrOrderNotFound
 		}
 		// 只有未支付订单可以取消：已支付订单取消会退回钱包、释放已消耗库存，必须走退款流程
-		if locked.Status != order.Status || locked.Status != constants.OrderStatusPendingPayment {
+		if locked.ParentID != nil || locked.Status != order.Status || locked.Status != constants.OrderStatusPendingPayment {
 			return ErrOrderCancelNotAllowed
 		}
 		updates := map[string]interface{}{
@@ -99,6 +99,11 @@ func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbac
 		}
 		if s.walletService != nil {
 			if _, err := ReleaseWalletBalance(s.walletService, tx, order, constants.WalletTxnTypeOrderRefund, "订单取消退回余额"); err != nil {
+				return err
+			}
+		}
+		if locked.CoinsUsed > 0 {
+			if err := tx.Referrals().ReleaseCoins(locked.UserID, locked.ID, locked.CoinsUsed, now); err != nil {
 				return err
 			}
 		}
@@ -178,6 +183,11 @@ func (s *OrderService) UpdateOrderStatus(orderID uint, targetStatus string) (*or
 	// “已支付”只能由钱包原子扣款或经过验签、金额校验的支付回调驱动。
 	// 管理端通用状态接口不得绕过支付事实直接触发库存、累计消费和交付副作用。
 	if target == constants.OrderStatusPaid {
+		return nil, ErrOrderStatusInvalid
+	}
+	// 涉及返佣或硬币抵扣时需要真实退款金额，必须走退款接口。
+	if (target == constants.OrderStatusPartiallyRefunded || target == constants.OrderStatusRefunded) &&
+		(order.ReferralFirstOrder || order.CoinsUsed > 0) {
 		return nil, ErrOrderStatusInvalid
 	}
 	isParent := order.ParentID == nil && len(order.Children) > 0
@@ -413,6 +423,11 @@ func (s *OrderService) cancelSingleOrderInTx(tx ordercontract.Transaction, order
 				expiredAt = t
 			}
 		}
+		if order.CoinsUsed > 0 {
+			if err := tx.Referrals().ReleaseCoins(order.UserID, order.ID, order.CoinsUsed, expiredAt); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExpirePendingPaymentsByOrderIDs([]uint{order.ID}, expiredAt); err != nil {
 			return err
 		}
@@ -539,7 +554,13 @@ func ReopenCanceledOrderInTx(tx ordercontract.Transaction, order *orderdomain.Or
 		}
 	}
 
-	return restoreCouponUsageInTx(tx, order, now)
+	if err := restoreCouponUsageInTx(tx, order, now); err != nil {
+		return err
+	}
+	if order.CoinsUsed > 0 {
+		return tx.Referrals().LockCoins(order.UserID, order.ID, order.CoinsUsed, now)
+	}
+	return nil
 }
 
 // reserveAutoSecretsByItems 为自动发货订单项占用可用卡密。

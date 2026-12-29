@@ -395,11 +395,12 @@ func enrichOrderWithRefundRecords(refunds RefundRecordDirectory, order *orderdom
 	detail.RefundRecords = make([]orderpresenter.OrderRefundResp, 0, len(records))
 	for _, record := range records {
 		detail.RefundRecords = append(detail.RefundRecords, orderpresenter.OrderRefundResp{
-			Type:      strings.TrimSpace(record.Type),
-			Amount:    record.Amount,
-			Currency:  strings.TrimSpace(record.Currency),
-			Remark:    strings.TrimSpace(record.Remark),
-			CreatedAt: record.CreatedAt,
+			CoinsRefunded: record.CoinsRefunded,
+			Type:          strings.TrimSpace(record.Type),
+			Amount:        record.Amount,
+			Currency:      strings.TrimSpace(record.Currency),
+			Remark:        strings.TrimSpace(record.Remark),
+			CreatedAt:     record.CreatedAt,
 		})
 	}
 }

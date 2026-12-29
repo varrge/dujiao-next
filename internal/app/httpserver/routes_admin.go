@@ -34,6 +34,7 @@ import (
 	procurementtransport "github.com/dujiao-next/internal/modules/procurement/transport/http"
 	promotiontransport "github.com/dujiao-next/internal/modules/promotion/transport/http"
 	reconciliationtransport "github.com/dujiao-next/internal/modules/reconciliation/transport/http"
+	referralhttp "github.com/dujiao-next/internal/modules/referral/transport/http"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/admin"
 	settingstransport "github.com/dujiao-next/internal/modules/settings/transport/http"
 	siteconnectiontransport "github.com/dujiao-next/internal/modules/siteconnection/transport/http"
@@ -141,6 +142,7 @@ func registerAdminRoutes(
 	adminAffiliateHandler := affiliatebootstrap.NewAdminHandler(c)
 	affiliatetransport.RegisterAdminRoutes(authorized, adminAffiliateHandler)
 	affiliatetransport.RegisterAdminFinanceRoutes(paymentProtected, adminAffiliateHandler)
+	referralhttp.RegisterAdminRoutes(paymentProtected, c.ReferralStore)
 	resellertransport.RegisterOperationsOverviewRoutes(authorized, adminResellerOperationsHandler)
 	resellertransport.RegisterManagementRoutes(authorized, adminResellerManagementHandler)
 	resellertransport.RegisterProfileDetailRoutes(authorized, adminResellerProfileDetailHandler)

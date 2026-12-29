@@ -3,9 +3,11 @@ package channelhttp
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -69,6 +71,7 @@ type TelegramIdentityInput struct {
 	LastName      string
 	AvatarURL     string
 	InviteCode    string
+	ReferralCode  string
 }
 
 type BindTelegramIdentityInput struct {
@@ -215,18 +218,19 @@ type PaymentStoresitory interface {
 }
 
 type Dependencies struct {
-	CategoryService    CategoryService
-	CategoryRepo       CategoryRepository
-	ProductService     ProductService
-	ProductRepo        ProductRepository
-	ProductMappingRepo ProductMappingRepository
-	SKUMappingRepo     SKUMappingRepository
-	UserAuthService    IdentityService
-	MemberLevelService MemberLevelService
-	SettingService     Settings
-	OrderService       Orders
-	PaymentService     Payments
-	PaymentStore       PaymentStoresitory
+	ResolveReferralTenant func(context.Context, *http.Request) (resellercontract.TenantContext, error)
+	CategoryService       CategoryService
+	CategoryRepo          CategoryRepository
+	ProductService        ProductService
+	ProductRepo           ProductRepository
+	ProductMappingRepo    ProductMappingRepository
+	SKUMappingRepo        SKUMappingRepository
+	UserAuthService       IdentityService
+	MemberLevelService    MemberLevelService
+	SettingService        Settings
+	OrderService          Orders
+	PaymentService        Payments
+	PaymentStore          PaymentStoresitory
 }
 
 type Handler struct {

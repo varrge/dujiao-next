@@ -11,6 +11,7 @@ import (
 	googleauthapp "github.com/dujiao-next/internal/modules/identity/googleauth/application"
 	telegramauthapp "github.com/dujiao-next/internal/modules/identity/telegramauth/application"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	"github.com/dujiao-next/internal/telegramidentity"
 
@@ -36,13 +37,26 @@ func (s *Service) SetInviteCodeChecker(checker InviteCodeChecker) {
 	s.inviteCodes = checker
 }
 
+// SetReferralCodeChecker 在消耗邮箱验证码前预检好友码，建号事务会再次校验。
+func (s *Service) SetReferralCodeChecker(checker InviteCodeChecker) {
+	s.referralCodes = checker
+}
+
+// WithReferralCode 只在当前请求的新账号注册时使用好友码，已有账号登录和绑定不受影响。
+func (s *Service) WithReferralCode(code string) *Service {
+	scoped := *s
+	scoped.referralCode = strings.TrimSpace(code)
+	return &scoped
+}
+
 // registrationPolicy 是建号前从设置读出的快照（必须在事务外读取，避免 SQLite 自锁）。
 type registrationPolicy struct {
-	Site        loginSite
-	Enabled     bool
-	InviteOnly  bool
-	EmailDomain settingsapp.RegistrationEmailDomainPolicy
-	InviteCode  string
+	Site         loginSite
+	Enabled      bool
+	InviteOnly   bool
+	EmailDomain  settingsapp.RegistrationEmailDomainPolicy
+	InviteCode   string
+	ReferralCode string
 }
 
 func (s *Service) loadRegistrationPolicy(inviteCode string) (registrationPolicy, error) {
@@ -51,6 +65,10 @@ func (s *Service) loadRegistrationPolicy(inviteCode string) (registrationPolicy,
 		return policy, nil
 	}
 	policy.Site = s.site
+	policy.ReferralCode = s.referralCode
+	if policy.ReferralCode != "" && (policy.Site != (loginSite{}) || len(policy.ReferralCode) > 32) {
+		return policy, referralcontract.ErrInvalidCode
+	}
 	if s.settingService == nil {
 		return policy, nil
 	}
@@ -69,21 +87,28 @@ func (s *Service) loadRegistrationPolicy(inviteCode string) (registrationPolicy,
 
 // precheckInviteCode 在消耗邮箱验证码等一次性凭证之前给出明确错误；最终以事务内核销为准。
 func (s *Service) precheckInviteCode(policy registrationPolicy) error {
-	if !policy.InviteOnly {
-		return nil
+	if policy.InviteOnly {
+		if policy.InviteCode == "" {
+			return ErrInviteCodeRequired
+		}
+		if s.inviteCodes != nil {
+			usable, err := s.inviteCodes.IsUsable(policy.InviteCode)
+			if err != nil {
+				return err
+			}
+			if !usable {
+				return ErrInviteCodeInvalid
+			}
+		}
 	}
-	if policy.InviteCode == "" {
-		return ErrInviteCodeRequired
-	}
-	if s.inviteCodes == nil {
-		return nil
-	}
-	usable, err := s.inviteCodes.IsUsable(policy.InviteCode)
-	if err != nil {
-		return err
-	}
-	if !usable {
-		return ErrInviteCodeInvalid
+	if policy.ReferralCode != "" && s.referralCodes != nil {
+		usable, err := s.referralCodes.IsUsable(policy.ReferralCode)
+		if err != nil {
+			return err
+		}
+		if !usable {
+			return referralcontract.ErrInvalidCode
+		}
 	}
 	return nil
 }
@@ -109,7 +134,13 @@ func createRegisteredUser(tx AuthTransaction, user *userdomain.User, policy regi
 	}
 	user.RegisteredResellerID = policy.Site.ResellerID
 	user.SiteResellerID = policy.Site.AccountSiteID
-	return tx.CreateUser(user)
+	if err := tx.CreateUser(user); err != nil {
+		return err
+	}
+	if policy.ReferralCode != "" {
+		return tx.BindReferral(user.ID, policy.ReferralCode, time.Now())
+	}
+	return nil
 }
 
 func (s *Service) createUserInTransaction(ctx context.Context, user *userdomain.User, policy registrationPolicy) error {
@@ -125,10 +156,11 @@ func (s *Service) createUserInTransaction(ctx context.Context, user *userdomain.
 }
 
 type inviteTicketClaims struct {
-	Site     *loginSite                        `json:"site"`
-	Provider string                            `json:"provider"`
-	Google   *googleauthapp.VerifiedIdentity   `json:"google,omitempty"`
-	Telegram *telegramauthapp.IdentityVerified `json:"telegram,omitempty"`
+	ReferralCode string                            `json:"referral_code,omitempty"`
+	Site         *loginSite                        `json:"site"`
+	Provider     string                            `json:"provider"`
+	Google       *googleauthapp.VerifiedIdentity   `json:"google,omitempty"`
+	Telegram     *telegramauthapp.IdentityVerified `json:"telegram,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -141,6 +173,7 @@ func (s *Service) inviteTicketKey() []byte {
 func (s *Service) inviteRequiredResult(claims inviteTicketClaims) (*UserLoginResult, error) {
 	now := time.Now()
 	claims.Site = &s.site
+	claims.ReferralCode = s.referralCode
 	claims.RegisteredClaims = jwt.RegisteredClaims{
 		Audience:  jwt.ClaimStrings{inviteTicketAudience},
 		ExpiresAt: jwt.NewNumericDate(now.Add(InviteTicketTTL)),
@@ -179,6 +212,7 @@ func (s *Service) CompleteInviteRegistration(ctx context.Context, ticket, invite
 	if err != nil {
 		return nil, err
 	}
+	s = s.WithReferralCode(claims.ReferralCode)
 	switch {
 	case claims.Provider == inviteTicketProviderGoogle && claims.Google != nil:
 		verified := claims.Google

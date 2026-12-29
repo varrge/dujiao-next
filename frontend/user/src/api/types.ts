@@ -57,6 +57,7 @@ export interface ChangeUserPasswordPayload {
 }
 
 export interface TelegramAuthPayload {
+    referral_code?: string
     id: number
     first_name?: string
     last_name?: string
@@ -67,10 +68,12 @@ export interface TelegramAuthPayload {
 }
 
 export interface TelegramMiniAppAuthPayload {
+    referral_code?: string
     init_data: string
 }
 
 export interface GoogleCredentialPayload {
+    referral_code?: string
     credential: string
 }
 

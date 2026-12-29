@@ -20,6 +20,7 @@ const (
 	TaskWalletRechargeExpire = constants.TaskWalletRechargeExpire
 	// TaskNotificationDispatch 通知中心分发任务
 	TaskNotificationDispatch = constants.TaskNotificationDispatch
+	TaskReferralSettle       = constants.TaskReferralSettle
 	// TaskAffiliateConfirmCommissions 佣金到期确认任务
 	TaskAffiliateConfirmCommissions = constants.TaskAffiliateConfirmCommissions
 	// TaskAffiliateOrderPaid 支付后佣金创建失败时的重试任务
@@ -163,6 +164,8 @@ func NewNotificationInventoryAlertCheckTask() (*asynq.Task, error) {
 		},
 	})
 }
+
+func NewReferralSettleTask() *asynq.Task { return asynq.NewTask(TaskReferralSettle, nil) }
 
 // NewAffiliateConfirmCommissionsTask 创建佣金到期确认任务
 func NewAffiliateConfirmCommissionsTask() *asynq.Task {

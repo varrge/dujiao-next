@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
 import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { buildTelegramMiniAppEntryLink, isTelegramUrlEnvironment, openTelegramCompatibleLink } from '../utils/telegramMiniApp'
+import { registrationReferral } from '../utils/referral'
 import { userAuthAPI } from '../api'
 import type { CaptchaPayload, TelegramAuthPayload } from '../api'
 import {
@@ -95,9 +96,15 @@ export function useLogin() {
   const registrationEnabled = computed(() => appStore.config?.registration_enabled !== false)
   const inviteOnlyEnabled = computed(() => appStore.config?.invite_only_enabled === true)
   const returnPath = computed(() => normalizeAuthReturnPath(route.query.redirect, ''))
+  const referralCode = computed(() => {
+    const start = telegramMiniAppStore.initDataUnsafe.start_param
+    const miniAppCode = typeof start === 'string' && start.startsWith('ref_') ? start.slice(4) : ''
+    return registrationReferral(appStore.tenantMode, route.query.ref ?? miniAppCode) || undefined
+  })
   const registerLink = computed(() => ({
     path: '/auth/register',
     query: {
+      ...(referralCode.value ? { ref: referralCode.value } : {}),
       ...(typeof route.query.invite === 'string' ? { invite: route.query.invite } : {}),
       ...(returnPath.value ? { redirect: returnPath.value } : {}),
     },
@@ -120,7 +127,10 @@ export function useLogin() {
     showMiniAppLoginHint.value,
     showGoogleLogin.value,
   ))
-  const telegramMiniAppEntryLink = computed(() => buildTelegramMiniAppEntryLink(telegramBotUsername.value, telegramMiniAppURL.value))
+  const telegramMiniAppEntryLink = computed(() => {
+    const link = buildTelegramMiniAppEntryLink(telegramBotUsername.value, telegramMiniAppURL.value)
+    return link && referralCode.value ? link + '?startapp=ref_' + encodeURIComponent(referralCode.value) : link
+  })
   const showTelegramMiniAppEntry = computed(() => !isTelegramMiniApp.value && telegramMiniAppEntryLink.value !== '')
   const telegramCallbackName = '__dujiaoUserTelegramLogin'
   const miniAppLoginAttempted = ref(false)
@@ -317,7 +327,7 @@ export function useLogin() {
       return
     }
     try {
-      const result = await userAuthStore.telegramLogin(payload)
+      const result = await userAuthStore.telegramLogin({ ...payload, referral_code: referralCode.value })
       await continueAfterLogin(result)
     } catch (err: any) {
       error.value = err.message || t('auth.login.telegramLoginFailed')
@@ -334,7 +344,7 @@ export function useLogin() {
     }
 
     try {
-      const result = await userAuthStore.googleLogin(normalizedCredential)
+      const result = await userAuthStore.googleLogin(normalizedCredential, referralCode.value)
       await continueAfterLogin(result)
     } catch (err: any) {
       error.value = err?.message || t('auth.login.googleLoginFailed')
@@ -355,6 +365,7 @@ export function useLogin() {
       'login',
       route.query.redirect,
       preparedIntent.issuedAt,
+      referralCode.value,
     )
     storeGoogleRedirectIntent(getGoogleRedirectSessionStorage(), intent)
     return preparedIntent
@@ -371,7 +382,7 @@ export function useLogin() {
 
     try {
       // 邀请制新用户：同一 initData 不能重放，只能走 InviteCodeDialog 的票据流程
-      const result = await userAuthStore.telegramMiniAppLogin(miniAppInitData.value)
+      const result = await userAuthStore.telegramMiniAppLogin(miniAppInitData.value, referralCode.value)
       await continueAfterLogin(result)
     } catch (err: any) {
       error.value = err.message || t('auth.login.telegramLoginFailed')
@@ -402,6 +413,8 @@ export function useLogin() {
         error.value = t('auth.login.telegramLoginFailed')
         return
       }
+      const state = new URL(url).searchParams.get('state')
+      if (state && referralCode.value) sessionStorage.setItem('tg_oidc_referral_' + state, referralCode.value)
       window.location.href = url
     } catch (err: any) {
       error.value = err?.message || t('auth.login.telegramLoginFailed')
@@ -515,6 +528,7 @@ export function useLogin() {
     emailVerificationEnabled,
     inviteOnlyEnabled,
     registerLink,
+    referralCode,
     continueAfterLogin,
     // telegram
     showTelegramWidget,

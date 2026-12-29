@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
 import { normalizeAuthReturnPath } from '../utils/googleRedirect'
-import type { CaptchaPayload } from '../api'
+import { referralAPI, type CaptchaPayload } from '../api'
+import { registrationReferral } from '../utils/referral'
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useFormValidation, getPasswordStrength } from './useFormValidation'
@@ -36,6 +37,12 @@ export function useRegister() {
   // 支持站长分发 /auth/register?invite=CODE 预填邀请码
   const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite.trim() : '')
 
+  const referralCode = ref(registrationReferral(appStore.tenantMode, route.query.ref))
+  const referralsEnabled = ref(false)
+  const referralValue = computed(() => registrationReferral(appStore.tenantMode, referralCode.value))
+  const showReferral = computed(() => appStore.tenantMode === 'main' && (referralsEnabled.value || !!route.query.ref))
+  watch(() => route.query.ref, code => { referralCode.value = registrationReferral(appStore.tenantMode, code) })
+
   const passwordStrength = computed(() => getPasswordStrength(password.value))
   const error = ref('')
   const sending = ref(false)
@@ -57,6 +64,7 @@ export function useRegister() {
   const loginLink = computed(() => ({
     path: '/auth/login',
     query: {
+      ...(referralValue.value ? { ref: referralValue.value } : {}),
       ...(inviteCode.value ? { invite: inviteCode.value } : {}),
       ...(returnPath.value ? { redirect: returnPath.value } : {}),
     },
@@ -198,6 +206,7 @@ export function useRegister() {
         email: currentEmail,
         purpose: 'register',
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
+        referral_code: referralValue.value || undefined,
         captcha_payload: getCaptchaPayload(),
       })
       startCountdown()
@@ -232,6 +241,7 @@ export function useRegister() {
         code: emailVerificationEnabled.value ? code.value : '',
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
+        referral_code: referralValue.value || undefined,
       })
       router.push(returnPath.value || '/me/orders')
     } catch (err: any) {
@@ -244,6 +254,14 @@ export function useRegister() {
 
   onMounted(async () => {
     await appStore.loadConfig(true)
+    if (appStore.tenantMode === 'main') {
+      try {
+        referralsEnabled.value = (await referralAPI.policy()).data.data.enabled
+      } catch {
+        // An optional rewards feature must not prevent registration.
+        referralsEnabled.value = false
+      }
+    }
   })
 
   return {
@@ -257,6 +275,8 @@ export function useRegister() {
     code,
     agreed,
     inviteCode,
+    referralCode,
+    showReferral,
     inviteOnlyEnabled,
     loginLink,
     passwordStrength,

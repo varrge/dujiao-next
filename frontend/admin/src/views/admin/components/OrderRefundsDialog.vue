@@ -192,6 +192,7 @@ watch(
               <CardContent class="p-4">
                 <div class="mb-2 text-xs text-muted-foreground">{{ t('admin.orderRefunds.detailAmount') }}</div>
                 <div class="text-foreground font-mono">{{ detailRefund.amount }} {{ detailRefund.currency }}</div>
+                <div v-if="detailRefund.coins_refunded" class="text-xs text-muted-foreground">{{ t('admin.referrals.returned', { n: detailRefund.coins_refunded }) }}</div>
               </CardContent>
             </Card>
             <Card class="rounded-lg border-border bg-background shadow-none">

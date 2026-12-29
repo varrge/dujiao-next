@@ -493,6 +493,13 @@ export const adminAPI = {
   resetUser2FA: (id: number) => api.delete(`/admin/users/${id}/2fa`),
   batchUpdateUserStatus: (data: { user_ids: number[]; status: string }) => api.put('/admin/users/batch-status', data),
   getUserCouponUsages: (id: number, params?: Record<string, unknown>) => api.get(`/admin/users/${id}/coupon-usages`, { params }),
+  getReferralPolicy: () => api.get('/admin/referrals/policy'),
+  updateReferralPolicy: (policy: { enabled: boolean; reward_percent: number; hold_hours: number; redeem_percent: number }) =>
+    api.put('/admin/referrals/policy', policy),
+  getReferralRows: (table: 'accounts' | 'bindings' | 'ledger', params: Record<string, unknown>) =>
+    api.get(`/admin/referrals/${table}`, { params }),
+  setReferralFreeze: (userId: number, frozen: boolean, reason: string) =>
+    api.patch(`/admin/referrals/accounts/${userId}/freeze`, { frozen, reason }),
   getAffiliateUsers: (params?: Record<string, unknown>) => api.get('/admin/affiliates/users', { params }),
   updateAffiliateUserStatus: (id: number, data: { status: string; application_version?: number; reason?: string }) =>
     api.patch(`/admin/affiliates/users/${id}/status`, data),

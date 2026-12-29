@@ -61,7 +61,7 @@ func recordLoginEvent(recorder LoginRecorder, c *gin.Context, email string, user
 // UserTelegramOIDCService 是 Telegram OIDC 端点所需的最小端口。
 type UserTelegramOIDCService interface {
 	StartTelegramOIDC(ctx context.Context, intent string, userID uint) (string, error)
-	LoginWithTelegramOIDC(ctx context.Context, code, state string) (*AuthLoginResult, error)
+	LoginWithTelegramOIDC(ctx context.Context, code, state, referralCode string) (*AuthLoginResult, error)
 	BindTelegramOIDC(ctx context.Context, userID uint, code, state string) (*externalidentitydomain.Identity, error)
 }
 
@@ -79,8 +79,9 @@ func NewUserTelegramOIDCHandler(service UserTelegramOIDCService, recorder LoginR
 }
 
 type telegramOIDCCallbackRequest struct {
-	Code  string `json:"code" binding:"required"`
-	State string `json:"state" binding:"required"`
+	ReferralCode string `json:"referral_code"`
+	Code         string `json:"code" binding:"required"`
+	State        string `json:"state" binding:"required"`
 }
 
 func respondTelegramOIDCError(c *gin.Context, err error) {
@@ -107,6 +108,8 @@ func respondTelegramOIDCError(c *gin.Context, err error) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.telegram_already_bound", nil)
 	case errors.Is(err, ErrUserDisabled):
 		ginutil.RespondError(c, response.CodeUnauthorized, "error.user_disabled", nil)
+	case errors.Is(err, ErrReferralCodeInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.referral_code_invalid", nil)
 	case errors.Is(err, ErrRegistrationDisabled):
 		ginutil.RespondError(c, response.CodeForbidden, "error.registration_disabled", nil)
 	default:
@@ -138,7 +141,7 @@ func (h *UserTelegramOIDCHandler) TelegramOIDCLoginCallback(c *gin.Context) {
 		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
 		return
 	}
-	res, err := h.service.LoginWithTelegramOIDC(c.Request.Context(), req.Code, req.State)
+	res, err := h.service.LoginWithTelegramOIDC(c.Request.Context(), req.Code, req.State, req.ReferralCode)
 	if err != nil {
 		h.recordLogin(c, "", 0, constants.LoginLogStatusFailed, constants.LoginLogFailReasonTelegramInvalid, constants.LoginLogSourceTelegram)
 		respondTelegramOIDCError(c, err)

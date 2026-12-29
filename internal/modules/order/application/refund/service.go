@@ -15,6 +15,7 @@ import (
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
@@ -56,6 +57,7 @@ type AdminOrderRefundItem struct {
 
 // Service 编排订单退款、退款记录和关联领域的逆向处理。
 type Service struct {
+	referrals          referralcontract.Reader
 	orderStore         ordercontract.Store
 	userRepo           usercontract.Store
 	affiliateRefund    affiliateRefundProcessor
@@ -63,6 +65,10 @@ type Service struct {
 	resellerAccounting resellerAccountingTransactions
 	wallets            *walletapp.Service
 	payments           paymentFeeReader
+}
+
+func (s *Service) SetReferrals(reader referralcontract.Reader) {
+	s.referrals = reader
 }
 
 type affiliateRefundProcessor interface {
@@ -377,6 +383,9 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 			); err != nil {
 				return err
 			}
+		}
+		if err := s.refundCoins(tx, root, record, now); err != nil {
+			return err
 		}
 		if s.resellerAccounting != nil {
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), root, record, root.RefundedAmount.Decimal); err != nil {

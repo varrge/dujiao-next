@@ -33,11 +33,14 @@ func (staticProductReader) ListByIDs([]uint) ([]productdomain.Product, error) {
 // 佣金重试任务晚于退款执行时，退款流程已找不到佣金可冲销，重试不能再生成佣金。
 func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 	for _, tc := range []struct {
-		status string
-		want   bool
+		status   string
+		referral bool
+		want     bool
 	}{
-		{constants.OrderStatusPaid, true},
-		{constants.OrderStatusRefunded, false},
+		{constants.OrderStatusPaid, false, true},
+		{constants.OrderStatusRefunded, false, false},
+		{constants.OrderStatusPaid, true, false},
+		{constants.OrderStatusPartiallyRefunded, true, false},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			_, db, _ := setupAffiliateServiceTest(t)
@@ -49,6 +52,7 @@ func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 
 			order := &orderdomain.Order{
 				ID: 10, UserID: promoter.ID + 1, Status: tc.status, AffiliateProfileID: &profile.ID,
+				ReferralFirstOrder: tc.referral, AffiliateCode: "PROMO1",
 				Items: []orderdomain.OrderItem{{ProductID: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(100))}},
 			}
 			store := affiliategormstore.New(db)

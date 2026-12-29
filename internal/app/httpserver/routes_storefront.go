@@ -19,6 +19,7 @@ import (
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
 	paymenttransport "github.com/dujiao-next/internal/modules/payment/transport/http"
 	paymentcallbacktransport "github.com/dujiao-next/internal/modules/payment/transport/http/callback"
+	referralhttp "github.com/dujiao-next/internal/modules/referral/transport/http"
 	resellerthemetransport "github.com/dujiao-next/internal/modules/reseller/transport/http/theme"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
@@ -83,6 +84,7 @@ func registerStorefrontRoutes(
 		contenttransport.RegisterPublicRoutes(public, publicContentHandler)
 		captchatransport.RegisterPublicRoutes(public, captchatransport.NewPublicHandler(c.CaptchaService))
 		affiliatetransport.RegisterPublicRoutes(public, affiliateHandler)
+		referralhttp.RegisterPublicRoutes(public.Group("", middleware.RequireMainTenant("error.forbidden")), c.ReferralStore)
 		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
 	}
 
@@ -161,6 +163,7 @@ func registerStorefrontRoutes(
 		// 子站不提供推广入口，直接拒绝相关接口，避免生成无效推广链接。
 		affiliateUser := user.Group("", middleware.RequireMainTenant("error.affiliate_not_supported_on_reseller_site"))
 		affiliatetransport.RegisterUserRoutes(affiliateUser, affiliateHandler)
+		referralhttp.RegisterUserRoutes(user.Group("", middleware.RequireMainTenant("error.forbidden")), c.ReferralStore)
 
 		enrollmentRule := authRule
 		enrollmentRule.Prefix = loginRule.Prefix + ":store-enrollment"

@@ -40,6 +40,9 @@ export function useTelegramCallback() {
     const oauthErr = String(route.query.error || '')
     const intent = sessionStorage.getItem('tg_oidc_intent') || 'login'
     savedRedirect = normalizeAuthReturnPath(sessionStorage.getItem('tg_oidc_redirect'), '')
+    const referralKey = 'tg_oidc_referral_' + state
+    const referralCode = sessionStorage.getItem(referralKey) || undefined
+    sessionStorage.removeItem(referralKey)
     sessionStorage.removeItem('tg_oidc_intent')
     sessionStorage.removeItem('tg_oidc_redirect')
 
@@ -55,7 +58,7 @@ export function useTelegramCallback() {
         await router.replace({ path: '/me/security', query: { tgBound: '1' } })
         return
       }
-      const result = await userAuthStore.telegramOidcLogin({ code, state })
+      const result = await userAuthStore.telegramOidcLogin({ code, state, referral_code: referralCode })
       await continueAfterLogin(result)
     } catch (err: any) {
       errMsg.value = err?.message || t('auth.telegramCallback.failed')

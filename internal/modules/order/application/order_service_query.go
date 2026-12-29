@@ -87,10 +87,21 @@ func (s *OrderService) ensureOrderCanceledIfExpired(order *orderdomain.Order) er
 	if order.ExpiresAt.After(time.Now()) {
 		return nil
 	}
-	if err := s.cancelOrderWithChildren(order, true); err != nil {
+	if order.ParentID == nil {
+		return s.cancelOrderWithChildren(order, true)
+	}
+	// 下载或管理端可先读到子单。整单占用的硬币、优惠券和钱包只能由主单释放。
+	parent, err := s.CancelExpiredOrder(*order.ParentID)
+	if err != nil {
 		return err
 	}
-	return nil
+	for _, child := range parent.Children {
+		if child.ID == order.ID {
+			*order = child
+			return nil
+		}
+	}
+	return ErrOrderNotFound
 }
 
 // ensureOrdersCanceledIfExpired 批量懒同步过期订单状态

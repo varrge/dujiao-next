@@ -61,7 +61,7 @@ func TestLoginAdapterBindsTokenToRequestReseller(t *testing.T) {
 			t.Fatalf("%s token must carry rid=7, got claims=%+v err=%v", name, claims, err)
 		}
 	}
-	_, token, _, err := adapter.Register(ctx, "wiring@example.com", "Secret123", "", "", true, false)
+	_, token, _, err := adapter.Register(ctx, "wiring@example.com", "Secret123", "", "", "", true, false)
 	if err != nil {
 		t.Fatalf("register failed: %v", err)
 	}
@@ -96,32 +96,32 @@ func TestIndependentAccountsEmailAndTwoFactor(t *testing.T) {
 	}
 	main, shared, a, b := context.Background(), site(7, false), site(7, true), site(8, true)
 	const email = "buyer@example.test"
-	old, _, _, err := login.Register(shared, email, "OldPass123", "", "", true, false)
+	old, _, _, err := login.Register(shared, email, "OldPass123", "", "", "", true, false)
 	if err != nil || old.SiteResellerID != 0 || old.RegisteredResellerID != 7 {
 		t.Fatalf("shared registration: %v", err)
 	}
 	if _, err := login.LoginStep1(a, email, "OldPass123", false); err == nil {
 		t.Fatal("shared password accepted on independent site")
 	}
-	if err := verify.SendVerifyCode(a, email, constants.VerifyPurposeRegister, "", ""); err != nil {
+	if err := verify.SendVerifyCode(a, email, constants.VerifyPurposeRegister, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	registration := code(7, email, constants.VerifyPurposeRegister)
-	if _, _, _, err := login.Register(b, email, "SiteB123", registration, "", true, true); err == nil {
+	if _, _, _, err := login.Register(b, email, "SiteB123", registration, "", "", true, true); err == nil {
 		t.Fatal("cross-site registration code accepted")
 	}
-	other, _, _, err := login.Register(b, email, "SiteB123", "", "", true, false)
+	other, _, _, err := login.Register(b, email, "SiteB123", "", "", "", true, false)
 	if err != nil || other.SiteResellerID != 8 {
 		t.Fatalf("site B registration: %v", err)
 	}
-	user, _, _, err := login.Register(a, email, "SiteA123", registration, "", true, true)
+	user, _, _, err := login.Register(a, email, "SiteA123", registration, "", "", true, true)
 	if err != nil || user.SiteResellerID != 7 || user.RegisteredResellerID != 7 || user.ID == old.ID || user.ID == other.ID {
 		t.Fatalf("independent registration: %v", err)
 	}
-	if _, _, _, err := login.Register(a, email, "Other123", "", "", true, false); err == nil {
+	if _, _, _, err := login.Register(a, email, "Other123", "", "", "", true, false); err == nil {
 		t.Fatal("duplicate registration allowed")
 	}
-	if err := verify.SendVerifyCode(a, email, constants.VerifyPurposeReset, "", ""); err != nil {
+	if err := verify.SendVerifyCode(a, email, constants.VerifyPurposeReset, "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	reset := code(7, email, constants.VerifyPurposeReset)

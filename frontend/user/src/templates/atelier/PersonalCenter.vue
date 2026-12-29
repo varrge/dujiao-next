@@ -293,6 +293,7 @@
           <SecurityPanel v-else-if="currentSection === 'security'" />
           <OrdersPanel v-else-if="currentSection === 'orders'" />
           <WalletPanel v-else-if="currentSection === 'wallet'" />
+          <ReferralPanel v-else-if="currentSection === 'referrals'" />
           <AffiliatePanel v-else-if="currentSection === 'affiliate'" />
           <StoreEnrollment v-else-if="currentSection === 'reseller'" :state="enrollment" :loading="enrollmentLoading" @refresh="loadEnrollment" />
           <GiftCardPanel v-else-if="currentSection === 'giftCard'" />
@@ -318,6 +319,7 @@ import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'
 import WalletPanel from '../../views/personal/WalletPanel.vue'
 import GiftCardPanel from '../../views/personal/GiftCardPanel.vue'
+import ReferralPanel from '@/views/personal/ReferralPanel.vue'
 import AffiliatePanel from '../../views/personal/AffiliatePanel.vue'
 import ApiPanel from '../../views/personal/ApiPanel.vue'
 import StoreEnrollment from '../../views/personal/StoreEnrollment.vue'

@@ -7,6 +7,7 @@ import { fulfillmentStatusLabel, fulfillmentTypeLabel } from '../utils/fulfillme
 import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
 import { getImageUrl } from '../utils/image'
+import { coinCount, itemPayableCents } from '../utils/referral'
 import { copyText } from '../utils/clipboard'
 
 interface ManualFormSnapshotField {
@@ -155,6 +156,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
       + positiveAmountCents(item?.wholesale_discount_amount)
       + positiveAmountCents(item?.member_discount_amount)
       + positiveAmountCents(item?.coupon_discount_amount)
+      + coinCount(item?.coins_used)
   }
 
   const hasItemDiscount = (item: any) => itemDiscountTotalCents(item) > 0
@@ -165,8 +167,7 @@ export function useOrderDisplayHelpers(order: Ref<any>) {
 
   const itemPaidAmountCents = (item: any) => {
     const totalCents = amountToCents(item?.total_price)
-    const paidCents = (totalCents !== null ? totalCents : 0) - positiveAmountCents(item?.coupon_discount_amount)
-    return Math.max(0, paidCents)
+    return itemPayableCents(totalCents ?? 0, positiveAmountCents(item?.coupon_discount_amount), item?.coins_used)
   }
 
   const formatItemPaidAmount = (item: any, currency?: string) => {

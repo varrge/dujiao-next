@@ -20,7 +20,8 @@ type TelegramChannelIdentityInput struct {
 	LastName      string
 	AvatarURL     string
 	// InviteCode 邀请注册模式下 Bot 新用户建号所需的邀请码。
-	InviteCode string
+	InviteCode   string
+	ReferralCode string
 }
 
 // BindTelegramChannelByEmailCodeInput Telegram 渠道邮箱验证码绑定输入
@@ -45,7 +46,7 @@ func (s *Service) ProvisionTelegramChannelIdentity(input TelegramChannelIdentity
 	if err != nil {
 		return nil, nil, false, err
 	}
-	return s.provisionTelegramChannelIdentity(verified, input.InviteCode)
+	return s.WithReferralCode(input.ReferralCode).provisionTelegramChannelIdentity(verified, input.InviteCode)
 }
 
 // BindTelegramChannelByEmailCode 使用邮箱验证码绑定 Telegram 渠道身份到既有账号

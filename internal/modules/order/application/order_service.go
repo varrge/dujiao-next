@@ -16,6 +16,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderriskcontract "github.com/dujiao-next/internal/modules/orderrisk/contract"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
@@ -34,6 +35,7 @@ import (
 
 // OrderService 订单服务
 type OrderService struct {
+	referrals               referralcontract.Reader
 	orderStore              ordercontract.Store
 	userRepo                usercontract.Store
 	productRepo             productcontract.Repository
@@ -52,6 +54,10 @@ type OrderService struct {
 	riskControlSvc          orderriskcontract.Controller
 	productMappingService   upstreamStockEnsurer
 	expireMinutes           int
+}
+
+func (s *OrderService) SetReferrals(reader referralcontract.Reader) {
+	s.referrals = reader
 }
 
 type OrderMemberLevelService interface {
@@ -140,6 +146,9 @@ func NewOrderService(opts OrderServiceOptions) *OrderService {
 
 // CreateOrderInput 创建订单输入
 type CreateOrderInput struct {
+	UseCoins            bool
+	ExpectedCoins       int64
+	ExpectedTotalCents  int64
 	UserID              uint
 	Tenant              resellercontract.TenantContext
 	Items               []CreateOrderItem
@@ -231,6 +240,9 @@ func (s *OrderService) CreateOrder(input CreateOrderInput) (*orderdomain.Order, 
 		return nil, ErrInvalidOrderItem
 	}
 	return s.createOrder(orderCreateParams{
+		UseCoins:            input.UseCoins,
+		ExpectedCoins:       input.ExpectedCoins,
+		ExpectedTotalCents:  input.ExpectedTotalCents,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               input.Items,
@@ -272,6 +284,9 @@ func (s *OrderService) CreateGuestOrder(input CreateGuestOrderInput) (*orderdoma
 }
 
 type orderCreateParams struct {
+	UseCoins                 bool
+	ExpectedCoins            int64
+	ExpectedTotalCents       int64
 	UserID                   uint
 	GuestEmail               string
 	GuestPassword            string
@@ -294,6 +309,9 @@ type orderCreateParams struct {
 
 // OrderPreview 订单金额预览
 type OrderPreview struct {
+	AvailableCoins          int64              `json:"available_coins"`
+	MaxCoins                int64              `json:"max_coins"`
+	CoinsUsed               int64              `json:"coins_used"`
 	Currency                string             `json:"currency"`
 	OriginalAmount          money.Amount       `json:"original_amount"`
 	MemberDiscountAmount    money.Amount       `json:"member_discount_amount"`
@@ -306,6 +324,7 @@ type OrderPreview struct {
 
 // OrderPreviewItem 订单项金额预览
 type OrderPreviewItem struct {
+	CoinsUsed          int64             `json:"coins_used"`
 	ProductID          uint              `json:"product_id"`
 	SKUID              uint              `json:"sku_id"`
 	TitleJSON          jsonmap.JSON      `json:"title"`
@@ -324,6 +343,8 @@ type OrderPreviewItem struct {
 }
 
 type orderBuildResult struct {
+	CoinQuote               referralcontract.Quote
+	CoinsUsed               int64
 	Plans                   []childOrderPlan
 	OrderItems              []orderdomain.OrderItem
 	OriginalAmount          decimal.Decimal
@@ -344,6 +365,7 @@ func (s *OrderService) PreviewOrder(input CreateOrderInput) (*OrderPreview, erro
 		return nil, ErrInvalidOrderItem
 	}
 	params := orderCreateParams{
+		UseCoins:            input.UseCoins,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               input.Items,
@@ -394,10 +416,14 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 	} else if isResellerOrderContext(input.Tenant) {
 		return nil, ErrResellerProductNotListed
 	}
+	if err := s.applyCoins(input, result, true); err != nil {
+		return nil, err
+	}
 	items := make([]OrderPreviewItem, 0, len(result.Plans))
 	for _, plan := range result.Plans {
 		item := plan.Item
 		items = append(items, OrderPreviewItem{
+			CoinsUsed:          item.CoinsUsed,
 			ProductID:          item.ProductID,
 			SKUID:              item.SKUID,
 			TitleJSON:          item.TitleJSON,
@@ -416,6 +442,9 @@ func (s *OrderService) previewOrder(input orderCreateParams) (*OrderPreview, err
 		})
 	}
 	return &OrderPreview{
+		AvailableCoins:          result.CoinQuote.Available,
+		MaxCoins:                result.CoinQuote.MaxCoins,
+		CoinsUsed:               result.CoinsUsed,
 		Currency:                result.Currency,
 		OriginalAmount:          money.FromDecimal(result.OriginalAmount),
 		MemberDiscountAmount:    money.FromDecimal(result.MemberDiscountAmount),
@@ -448,6 +477,10 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 		}
 	} else if isResellerOrderContext(input.Tenant) {
 		return nil, ErrResellerProductNotListed
+	}
+
+	if err := s.applyCoins(input, result, false); err != nil {
+		return nil, err
 	}
 
 	// 仅允许钱包余额支付时，在创建订单（锁库存）前预校验余额是否充足
@@ -505,6 +538,7 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(expireMinutes) * time.Minute)
 	order := &orderdomain.Order{
+		CoinsUsed:               result.CoinsUsed,
 		OrderNo:                 generateOrderNo(),
 		UserID:                  input.UserID,
 		GuestEmail:              input.GuestEmail,
@@ -561,7 +595,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 			if pricingCtx != nil && idx < len(pricingCtx.Items) && pricingCtx.ProfitEligible {
 				childProfit = pricingCtx.Items[idx].ProfitAmount.Add(pricingCtx.Items[idx].SupplyProfit)
 			}
+			childTotal := money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount).Sub(decimal.New(plan.Item.CoinsUsed, -2))))
 			childOrder := &orderdomain.Order{
+				CoinsUsed:               plan.Item.CoinsUsed,
 				OrderNo:                 buildChildOrderNo(order.OrderNo, idx+1),
 				ParentID:                &order.ID,
 				UserID:                  order.UserID,
@@ -575,9 +611,9 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 				DiscountAmount:          money.FromDecimal(plan.CouponDiscount),
 				PromotionDiscountAmount: money.FromDecimal(plan.PromotionDiscount),
 				WholesaleDiscountAmount: money.FromDecimal(plan.WholesaleDiscount),
-				TotalAmount:             money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+				TotalAmount:             childTotal,
 				WalletPaidAmount:        money.FromDecimal(decimal.Zero),
-				OnlinePaidAmount:        money.FromDecimal(normalizeOrderAmount(plan.TotalAmount.Sub(plan.CouponDiscount))),
+				OnlinePaidAmount:        childTotal,
 				RefundedAmount:          money.FromDecimal(decimal.Zero),
 				CouponID:                nil,
 				PromotionID:             plan.Item.PromotionID,
@@ -686,9 +722,15 @@ func (s *OrderService) createOrder(input orderCreateParams) (*orderdomain.Order,
 				return err
 			}
 		}
+		if order.CoinsUsed > 0 {
+			return tx.Referrals().LockCoins(order.UserID, order.ID, order.CoinsUsed, now)
+		}
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, referralcontract.ErrCoinsChanged) {
+			return nil, err
+		}
 		for _, couponErr := range []error{
 			couponcontract.ErrNotFound,
 			couponcontract.ErrUsageLimit,

@@ -152,7 +152,7 @@ func (r *Store) GetProfitOverview(startAt, endAt time.Time) (dashboard.ProfitOve
 	args := append(timeArgs, profitOrderStatuses())
 	if err := r.db.Model(&orderdomain.OrderItem{}).
 		Select(`
-			COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as total_revenue,
+			COALESCE(SUM(order_items.total_price - order_items.coupon_discount - order_items.coins_used / 100.0), 0) as total_revenue,
 			COALESCE(SUM(order_items.cost_price * order_items.quantity), 0) as total_cost
 		`).
 		Joins("JOIN orders ON orders.id = order_items.order_id").
@@ -199,7 +199,7 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 	args := append(timeArgs, profitOrderStatuses())
 	if err := r.db.Model(&orderdomain.OrderItem{}).Select(fmt.Sprintf(`
 		%s as day,
-		COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as revenue,
+		COALESCE(SUM(order_items.total_price - order_items.coupon_discount - order_items.coins_used / 100.0), 0) as revenue,
 		COALESCE(SUM(order_items.cost_price * order_items.quantity), 0) as cost
 	`, orderDayExpr)).
 		Joins("JOIN orders ON orders.id = order_items.order_id").

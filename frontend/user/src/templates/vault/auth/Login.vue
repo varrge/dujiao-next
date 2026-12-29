@@ -144,6 +144,9 @@
 
           <!-- Third-party sign-in -->
           <div v-if="showThirdPartyLogin" class="grid gap-4 pt-1">
+            <RouterLink v-if="referralCode && registrationEnabled" :to="registerLink" class="block break-all text-center text-xs font-medium text-primary underline">
+              {{ t('referral.editCode', { code: referralCode }) }}
+            </RouterLink>
             <div class="flex items-center gap-3 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
               <span class="h-px flex-1 bg-border"></span><span>{{ t('auth.login.socialOr') }}</span><span class="h-px flex-1 bg-border"></span>
             </div>
@@ -161,6 +164,7 @@
               </div>
               <div v-if="showGoogleLogin" class="grid gap-2">
                 <GoogleIdentityButton
+                  :key="referralCode"
                   :client-id="googleClientID"
                   :locale="googleButtonLocale"
                   shape="pill"
@@ -216,7 +220,7 @@ const {
   error, info, formValidation,
   loginCaptchaEnabled, captchaProvider, captchaPayload, turnstileToken, turnstileSiteKey,
   imageCaptchaRef, turnstileRef, handleCaptchaConfigStale,
-  accountSubtitle, registrationEnabled, emailVerificationEnabled, inviteOnlyEnabled, registerLink, continueAfterLogin,
+  accountSubtitle, registrationEnabled, emailVerificationEnabled, inviteOnlyEnabled, registerLink, referralCode, continueAfterLogin,
   showTelegramWidget, telegramWidgetRef, showTelegramOidc, startTelegramOidc,
   showMiniAppLoginHint, attemptingMiniAppLogin, showTelegramMiniAppEntry, openTelegramMiniAppEntry,
   googleClientID, googleButtonLocale, googleIdentityUXMode, googleRedirectLoginURI,

@@ -52,6 +52,13 @@ func TestHandleOrderPaidResolvesPerItemAffiliateRate(t *testing.T) {
 		wantRate   string
 	}{
 		{
+			name:       "exclude coins and coupon from repeat order commission",
+			globalRate: 10,
+			products:   []productdomain.Product{{ID: 1}},
+			items:      []orderdomain.OrderItem{{ProductID: 1, TotalPrice: amountOf("100"), CouponDiscount: amountOf("10"), CoinsUsed: 500}},
+			wantBase:   "85.00", wantAmount: "8.50", wantRate: "10.00",
+		},
+		{
 			name:       "single product inherits global rate",
 			globalRate: 10,
 			products:   []productdomain.Product{{ID: 1}},

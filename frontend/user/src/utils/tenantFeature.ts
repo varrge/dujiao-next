@@ -20,7 +20,7 @@ export function filterVisiblePersonalSections<T extends { key: string }>(
 ): T[] {
   return items.filter((item) => {
     if (item.key === 'reseller') return options.mode === 'reseller' ? options.canApplyAtStore === true : options.canAccessResellerConsole
-    if (item.key === 'affiliate' || item.key === 'api') return options.mode === 'main'
+    if (item.key === 'affiliate' || item.key === 'referrals' || item.key === 'api') return options.mode === 'main'
     return true
   })
 }

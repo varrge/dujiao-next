@@ -12,6 +12,7 @@ import (
 	couponcontract "github.com/dujiao-next/internal/modules/coupon/contract"
 	fulfillmentcontract "github.com/dujiao-next/internal/modules/fulfillment/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
@@ -61,6 +62,7 @@ type Store interface {
 	ApplyOrderRefund(userID uint, amount decimal.Decimal) error
 	GetRefundRecordByID(id uint) (*orderdomain.OrderRefundRecord, error)
 	GetRefundRecordByIDForUpdate(id uint) (*orderdomain.OrderRefundRecord, error)
+	UpdateRefundRecordCoins(id uint, coins int64) error
 	UpdateRefundRecordPaymentFee(id uint, refunded bool, amount money.Amount, updatedAt time.Time) error
 	ListRefundRecordsByOrderIDs(orderIDs []uint) ([]orderdomain.OrderRefundRecord, error)
 	ListRefundRecordsAdmin(filter RefundRecordListFilter) ([]orderdomain.OrderRefundRecord, int64, error)
@@ -85,6 +87,7 @@ type Transaction interface {
 	Fulfillments() fulfillmentcontract.Store
 	Wallets() walletcontract.Transaction
 	Affiliates() affiliatecontract.Store
+	Referrals() referralcontract.Transaction
 	ResellerOrders() ResellerOrderStore
 	ResellerAccounting() resellercontract.AccountingLedgerStore
 	ExpirePendingPaymentsByOrderIDs(orderIDs []uint, expiredAt time.Time) (int64, error)

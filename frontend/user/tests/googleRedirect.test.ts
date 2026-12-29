@@ -200,3 +200,13 @@ test('session storage failure does not block server-authorized redirect login', 
   assert.equal(storeGoogleRedirectIntent(throwingStorage, intent), false)
   assert.equal(consumeGoogleRedirectIntent(throwingStorage, 1_001), null)
 })
+
+test('the optional referral survives only one Google registration redirect and never a bind flow', () => {
+  const storage = createMemoryStorage()
+  const intent = createGoogleRedirectIntent('login', '/checkout', 1_000, '  ABC123  ')
+  storeGoogleRedirectIntent(storage, intent)
+  assert.equal(consumeGoogleRedirectIntent(storage, 1_100)?.referralCode, 'ABC123')
+  assert.equal(consumeGoogleRedirectIntent(storage, 1_101), null)
+  assert.equal(createGoogleRedirectIntent('bind', '/me/security', 1_000, 'ABC123').referralCode, undefined)
+  assert.equal(parseGoogleRedirectCallbackQuery({ flow: 'login', ref: 'ABC123' }), null)
+})

@@ -15,6 +15,7 @@ type OrderRefundRecord struct {
 	OrderID                  uint         `gorm:"index;not null" json:"order_id"`
 	Type                     string       `gorm:"index;type:varchar(32);not null" json:"type"`
 	Amount                   money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"amount"`
+	CoinsRefunded            int64        `gorm:"not null;default:0" json:"coins_refunded"`
 	PaymentFeeRefunded       bool         `gorm:"not null;default:false" json:"payment_fee_refunded"`
 	PaymentFeeRefundedAmount money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"payment_fee_refunded_amount"`
 	Currency                 string       `gorm:"type:varchar(16);not null;default:''" json:"currency"`

@@ -12,6 +12,7 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -122,6 +123,10 @@ func (t *transaction) CreateUser(user *userdomain.User) error {
 
 func (t *transaction) ConsumeInviteCode(code string, now time.Time) (uint, error) {
 	return invitecodestore.Consume(t.db, code, now)
+}
+
+func (t *transaction) BindReferral(inviteeID uint, code string, now time.Time) error {
+	return referralgormstore.New(t.db).Bind(inviteeID, code, now)
 }
 
 func (t *transaction) UpdateUser(user *userdomain.User) error {

@@ -13,6 +13,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	walletapp "github.com/dujiao-next/internal/modules/wallet/application"
@@ -48,6 +49,7 @@ var (
 
 // PaymentService 支付服务
 type PaymentService struct {
+	referrals               referralcontract.Reader
 	orderRepo               ordercontract.Store
 	productRepo             productcontract.Repository
 	productSKURepo          productcontract.SKURepository
@@ -110,6 +112,7 @@ func (s *PaymentService) SetMemberLevelService(svc MemberLevelProgressor) {
 
 // PaymentServiceOptions 支付服务构造参数
 type PaymentServiceOptions struct {
+	Referrals               referralcontract.Reader
 	OrderStore              ordercontract.Store
 	ProductRepo             productcontract.Repository
 	ProductSKURepo          productcontract.SKURepository
@@ -132,6 +135,7 @@ type PaymentServiceOptions struct {
 // NewPaymentService 创建支付服务
 func NewPaymentService(opts PaymentServiceOptions) *PaymentService {
 	return &PaymentService{
+		referrals:               opts.Referrals,
 		orderRepo:               opts.OrderStore,
 		productRepo:             opts.ProductRepo,
 		productSKURepo:          opts.ProductSKURepo,

@@ -94,7 +94,7 @@ export function useGoogleRedirectCallback() {
       }
 
       returnPath = intent.returnPath
-      const result = await userAuthStore.googleRedirectLogin()
+      const result = await userAuthStore.googleRedirectLogin(intent.referralCode)
       await continueAfterLogin(result)
     } catch (error: any) {
       fail(error?.message || t('auth.googleCallback.failed'))

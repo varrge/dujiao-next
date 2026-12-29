@@ -168,6 +168,9 @@ func (s *Service) AdminRefundToWallet(
 		if err := orderRepository.CreateRefundRecord(record); err != nil {
 			return ErrRefundRecordCreateFailed
 		}
+		if err := s.refundCoins(tx, root, record, now); err != nil {
+			return err
+		}
 		if s.resellerAccounting != nil {
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), root, record, root.RefundedAmount.Decimal); err != nil {
 				return err

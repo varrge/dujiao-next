@@ -118,6 +118,7 @@ export interface AdminNotificationLog {
 
 // --- Order ---
 export interface AdminOrderItem {
+  coins_used?: number
   id: number
   order_id: number
   product_id: number
@@ -163,6 +164,8 @@ export interface AdminFulfillment {
 }
 
 export interface AdminOrder {
+  coins_used?: number
+  coins_refunded?: number
   id: number
   order_no: string
   parent_id?: number
@@ -534,6 +537,7 @@ export interface AdminPayment {
 
 // --- OrderRefund ---
 export interface AdminOrderRefund {
+  coins_refunded?: number
   id: number
   user_id: number
   guest_email?: string

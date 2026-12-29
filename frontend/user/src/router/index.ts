@@ -217,6 +217,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/referrals',
+            name: 'personal-center-referrals',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'referrals' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/affiliate',
             name: 'personal-center-affiliate',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
@@ -359,7 +366,7 @@ router.beforeEach(async (to, _from, next) => {
         if (!userAuthStore.isAuthenticated) {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
-        } else if (appStore.tenantMode !== 'main' && (to.name === 'personal-center-api' || to.name === 'personal-center-affiliate')) {
+        } else if (appStore.tenantMode !== 'main' && (to.name === 'personal-center-api' || to.name === 'personal-center-affiliate' || to.name === 'personal-center-referrals')) {
             next('/me/orders')
         } else if (appStore.isResellerTenant && to.name === 'reseller-apply') {
             // 分站统一走店内申请，直接绑定当前店铺，不显示或提交上级邀请码。

@@ -69,6 +69,7 @@ import (
 	promotiongormstore "github.com/dujiao-next/internal/modules/promotion/infrastructure/gormstore"
 	reconciliationapp "github.com/dujiao-next/internal/modules/reconciliation/application"
 	reconciliationcontract "github.com/dujiao-next/internal/modules/reconciliation/contract"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	reseller "github.com/dujiao-next/internal/modules/reseller/application"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
@@ -119,6 +120,7 @@ type Container struct {
 	AdminLoginLogRepo      auditlogcontract.AdminLoginRepository
 	DashboardRepo          dashboardcontract.Repository
 	AffiliateRepo          affiliatecontract.Store
+	ReferralStore          *referralgormstore.Store
 	ResellerStore          *resellergormstore.Store
 	ApiCredentialRepo      apicredentialcontract.Repository
 	SiteConnectionRepo     siteconnectioncontract.Repository
