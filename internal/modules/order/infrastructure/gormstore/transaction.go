@@ -17,6 +17,7 @@ import (
 	fulfillmentcontract "github.com/dujiao-next/internal/modules/fulfillment/contract"
 	fulfillmentgormstore "github.com/dujiao-next/internal/modules/fulfillment/infrastructure/gormstore"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
@@ -27,9 +28,11 @@ import (
 	"gorm.io/gorm"
 )
 
-type transaction struct {
-	db                    *gorm.DB
-	guestCredentialSecret []byte
+type transaction struct{ *Store }
+
+func (s *Store) WithReferrals(factory func(*gorm.DB, uint) referralcontract.Transaction) *Store {
+	s.referrals = factory
+	return s
 }
 
 var _ ordercontract.Transaction = transaction{}
@@ -44,18 +47,20 @@ func UseTransaction(tx *gorm.DB, guestCredentialSecret string) ordercontract.Tra
 	if len(secret) == 0 {
 		panic("order transaction: guest credential secret is required")
 	}
-	return useTransaction(tx, secret)
+	return transaction{&Store{db: tx, guestCredentialSecret: secret}}
 }
 
-func useTransaction(tx *gorm.DB, guestCredentialSecret []byte) ordercontract.Transaction {
+func (s *Store) InTransaction(tx *gorm.DB) ordercontract.Transaction {
 	if tx == nil {
 		return nil
 	}
-	return transaction{db: tx, guestCredentialSecret: guestCredentialSecret}
+	bound := *s
+	bound.db = tx
+	return transaction{&bound}
 }
 
 func (tx transaction) Orders() ordercontract.Store {
-	return &Store{db: tx.db, guestCredentialSecret: tx.guestCredentialSecret}
+	return tx.Store
 }
 
 func (tx transaction) Products() productcontract.Repository {
@@ -90,6 +95,17 @@ func (tx transaction) Affiliates() affiliatecontract.Store {
 	return affiliategormstore.New(tx.db)
 }
 
+func (tx transaction) Referrals(resellerID *uint) referralcontract.Transaction {
+	if tx.referrals == nil {
+		return nil
+	}
+	var siteID uint
+	if resellerID != nil {
+		siteID = *resellerID
+	}
+	return tx.referrals(tx.db, siteID)
+}
+
 func (tx transaction) ResellerOrders() ordercontract.ResellerOrderStore {
 	return resellergormstore.New(tx.db)
 }
@@ -117,6 +133,6 @@ func (s *Store) WithinTransaction(fn func(ordercontract.Transaction) error) erro
 		return nil
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		return fn(useTransaction(tx, s.guestCredentialSecret))
+		return fn(s.InTransaction(tx))
 	})
 }

@@ -1,6 +1,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { userProfileAPI } from '../api'
 import { normalizeAuthReturnPath } from '../utils/googleRedirect'
@@ -14,6 +15,7 @@ export function useTelegramCallback() {
   const route = useRoute()
   const router = useRouter()
   const userAuthStore = useUserAuthStore()
+  const appStore = useAppStore()
   const loading = ref(true)
   const errMsg = ref('')
   let savedRedirect = ''
@@ -40,6 +42,9 @@ export function useTelegramCallback() {
     const oauthErr = String(route.query.error || '')
     const intent = sessionStorage.getItem('tg_oidc_intent') || 'login'
     savedRedirect = normalizeAuthReturnPath(sessionStorage.getItem('tg_oidc_redirect'), '')
+    const referralKey = 'tg_oidc_referral_' + state
+    const referralCode = appStore.referralsEnabled ? sessionStorage.getItem(referralKey) || undefined : undefined
+    sessionStorage.removeItem(referralKey)
     sessionStorage.removeItem('tg_oidc_intent')
     sessionStorage.removeItem('tg_oidc_redirect')
 
@@ -55,7 +60,7 @@ export function useTelegramCallback() {
         await router.replace({ path: '/me/security', query: { tgBound: '1' } })
         return
       }
-      const result = await userAuthStore.telegramOidcLogin({ code, state })
+      const result = await userAuthStore.telegramOidcLogin({ code, state, referral_code: referralCode })
       await continueAfterLogin(result)
     } catch (err: any) {
       errMsg.value = err?.message || t('auth.telegramCallback.failed')

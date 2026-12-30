@@ -15,6 +15,7 @@ import (
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderriskdomain "github.com/dujiao-next/internal/modules/orderrisk/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	"github.com/dujiao-next/internal/persistence/gormutil"
 
 	"gorm.io/gorm"
@@ -25,6 +26,7 @@ import (
 type Store struct {
 	db                    *gorm.DB
 	guestCredentialSecret []byte
+	referrals             func(*gorm.DB, uint) referralcontract.Transaction
 }
 
 var _ ordercontract.Store = (*Store)(nil)

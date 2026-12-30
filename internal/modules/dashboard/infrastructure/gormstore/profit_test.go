@@ -714,3 +714,37 @@ func TestProfitStatisticsReverseRechargeFeeWithoutChangingRevenueOrProductCost(t
 		t.Fatalf("fee trends: %+v", rows)
 	}
 }
+
+func TestCoinDiscountReducesDashboardRevenue(t *testing.T) {
+	repo, db := setupDashboardRepositoryTest(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	start, end := now.Add(-time.Hour), now.Add(time.Hour)
+	order := &orderdomain.Order{
+		OrderNo: "DJ-COINS-REPORT", UserID: 1, Currency: "CNY", Status: constants.OrderStatusPaid,
+		TotalAmount: money.FromDecimal(decimal.New(8499, -2)), CoinsUsed: 501, CreatedAt: now,
+	}
+	if err := db.Create(order).Error; err != nil {
+		t.Fatal(err)
+	}
+	item := orderdomain.OrderItem{
+		OrderID: order.ID, ProductID: 1, TitleJSON: jsonmap.JSON{"zh-CN": "硬币抵扣"},
+		Quantity: 1, FulfillmentType: constants.FulfillmentTypeManual,
+		TotalPrice: money.FromDecimal(decimal.NewFromInt(100)), CouponDiscount: money.FromDecimal(decimal.NewFromInt(10)),
+		CoinsUsed: 501,
+	}
+	if err := db.Create(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	overview, err := repo.GetProfitOverview(start, end)
+	if err != nil || math.Abs(overview.TotalRevenue-84.99) > 0.000001 {
+		t.Fatalf("overview = %+v, err = %v", overview, err)
+	}
+	trends, err := repo.GetProfitTrends(start, end)
+	if err != nil || len(trends) != 1 || math.Abs(trends[0].Revenue-84.99) > 0.000001 {
+		t.Fatalf("trends = %+v, err = %v", trends, err)
+	}
+	top, err := repo.GetTopProducts(start, end, 5)
+	if err != nil || len(top) != 1 || math.Abs(top[0].PaidAmount-84.99) > 0.000001 {
+		t.Fatalf("ranking = %+v, err = %v", top, err)
+	}
+}

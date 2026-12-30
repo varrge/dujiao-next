@@ -11,6 +11,7 @@ import (
 	telegramauthapp "github.com/dujiao-next/internal/modules/identity/telegramauth/application"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
 
@@ -168,6 +169,8 @@ func respondChannelIdentityServiceError(c *gin.Context, err error) {
 	// Bot 新用户在邀请注册模式下需先提交邀请码（/channel/identities/telegram/provision 的 invite_code）。
 	case errors.Is(err, userauthapp.ErrInviteCodeRequired):
 		respondChannelError(c, http.StatusForbidden, response.CodeForbidden, "invite_code_required", "error.invite_code_required", nil)
+	case errors.Is(err, referralcontract.ErrInvalidCode):
+		respondChannelError(c, http.StatusBadRequest, response.CodeBadRequest, "referral_code_invalid", "error.referral_code_invalid", nil)
 	case errors.Is(err, userauthapp.ErrInviteCodeInvalid):
 		respondChannelError(c, http.StatusBadRequest, response.CodeBadRequest, "invite_code_invalid", "error.invite_code_invalid", nil)
 	case errors.Is(err, userauthapp.ErrRegistrationDisabled):

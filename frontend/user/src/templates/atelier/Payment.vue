@@ -262,6 +262,7 @@
                   {{ formatDiscountMoney(order.promotion_discount_amount, order.currency) }}
                 </div>
               </div>
+              <OrderCoins :order="order" />
               <div v-if="hasDiscountAmount(order.wholesale_discount_amount)" class="rounded-[12px] bg-success-soft p-3 text-success">
                 <div class="text-xs">{{ t('orderDetail.amountWholesaleDiscount') }}</div>
                 <div class="mt-1 font-semibold tabular-nums">
@@ -289,7 +290,7 @@
                   </div>
                 </div>
                 <div class="text-[15px] font-bold tabular-nums text-foreground">
-                  {{ formatMoney(item.total_price, order.currency) }}
+                  {{ formatMoney(itemPayable(item), order.currency) }}
                 </div>
               </div>
             </div>
@@ -447,6 +448,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderCoins from '@/components/payment/OrderCoins.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Copy, ExternalLink } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../../utils/alerts'
@@ -474,7 +476,7 @@ const {
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,
-  formatDate, statusLabel, formatMoney, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText,
+  formatDate, statusLabel, formatMoney, itemPayable, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText,
   handleCopyPayLink, handleCopyWalletAddress, handleOpenPayLink, restoreCachedPayment, handleChangePaymentMethod,
   handlePayment, handleGuestAuthSubmit, handleRefresh,
 } = usePayment()

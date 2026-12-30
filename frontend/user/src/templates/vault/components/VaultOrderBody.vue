@@ -90,6 +90,7 @@
           <div class="text-xs">{{ t('orderDetail.amountMemberDiscount') }}</div>
           <div class="mt-1.5 font-bold tabular-nums">{{ formatDiscountMoney(order.member_discount_amount, order.currency) }}</div>
         </div>
+        <OrderCoins :order="order" />
         <div v-if="hasDiscountAmount(order.wholesale_discount_amount)" class="rounded-md border border-[color:var(--teal-strong)] bg-secondary px-3.5 py-3 text-[color:var(--teal-strong)]">
           <div class="text-xs">{{ t('orderDetail.amountWholesaleDiscount') }}</div>
           <div class="mt-1.5 font-bold tabular-nums">{{ formatDiscountMoney(order.wholesale_discount_amount, order.currency) }}</div>
@@ -108,7 +109,10 @@
         </div>
         <div v-for="(record, idx) in refundRecords" :key="`refund-${idx}`" class="grid grid-cols-[1.2fr_1fr_1.6fr] gap-3 border-t px-3.5 py-2.5 text-[13px] max-[640px]:grid-cols-1 max-[640px]:gap-1">
           <span class="text-muted-foreground">{{ formatDate(record.created_at) }}</span>
-          <span class="tabular-nums">{{ formatMoney(record.amount, record.currency || order.currency) }}</span>
+          <span class="tabular-nums">
+            {{ formatMoney(record.amount, record.currency || order.currency) }}
+            <span v-if="record.coins_refunded" class="block text-xs text-muted-foreground">{{ t('referral.returned', { count: record.coins_refunded }) }}</span>
+          </span>
           <span class="whitespace-pre-wrap break-words text-muted-foreground">{{ refundReasonText(record.remark) }}</span>
         </div>
       </div>
@@ -141,6 +145,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderCoins from '@/components/payment/OrderCoins.vue'
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'

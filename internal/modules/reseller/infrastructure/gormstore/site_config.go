@@ -140,8 +140,6 @@ func (r *Store) ListSiteConfigs(filter resellercontract.SiteConfigListFilter) ([
 	// 未保存或重置过配置的分销商也能直接编辑；保留已停用分销商的历史配置。
 	query := r.db.Model(&resellerdomain.SiteConfigListItem{}).Table("reseller_profiles AS p").
 		Joins("LEFT JOIN reseller_site_configs AS c ON c.reseller_id = p.id AND c.deleted_at IS NULL").
-		Preload("Profile", "deleted_at IS NULL").
-		Preload("Profile.User", "deleted_at IS NULL").
 		Preload("Domains", func(db *gorm.DB) *gorm.DB {
 			return db.Select("reseller_id", "domain", "is_primary", "status", "verification_status").
 				Where("deleted_at IS NULL").Order("is_primary DESC, id ASC")
@@ -152,10 +150,15 @@ func (r *Store) ListSiteConfigs(filter resellercontract.SiteConfigListFilter) ([
 	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		like := "%" + strings.ToLower(keyword) + "%"
-		query = query.Joins("LEFT JOIN users AS u ON u.id = p.user_id AND u.deleted_at IS NULL").
-			Where(`LOWER(c.site_name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ? OR CAST(p.id AS TEXT) = ?
-				OR EXISTS (SELECT 1 FROM reseller_domains d WHERE d.reseller_id = p.id AND d.deleted_at IS NULL AND LOWER(d.domain) LIKE ?)`,
-				like, like, like, keyword, like)
+		match := `LOWER(c.site_name) LIKE ? OR CAST(p.id AS TEXT) = ?
+			OR EXISTS (SELECT 1 FROM reseller_domains d WHERE d.reseller_id = p.id AND d.deleted_at IS NULL AND LOWER(d.domain) LIKE ?)`
+		args := []any{like, keyword, like}
+		if !filter.SiteOnly {
+			query = query.Joins("LEFT JOIN users AS u ON u.id = p.user_id AND u.deleted_at IS NULL")
+			match += " OR LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?"
+			args = append(args, like, like)
+		}
+		query = query.Where(match, args...)
 	}
 	if filter.CreatedFrom != nil {
 		query = query.Where("COALESCE(c.created_at, p.created_at) >= ?", *filter.CreatedFrom)
@@ -167,8 +170,13 @@ func (r *Store) ListSiteConfigs(filter resellercontract.SiteConfigListFilter) ([
 	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
+	fields := "p.id AS reseller_id, c.id, c.site_name"
+	if !filter.SiteOnly {
+		query = query.Preload("Profile", "deleted_at IS NULL").Preload("Profile.User", "deleted_at IS NULL")
+		fields += ", c.logo, c.favicon, c.announcement_json, c.legal_json, c.support_json, c.seo_json, c.footer_links_json, c.nav_config_json, c.theme_json, c.created_at, c.updated_at"
+	}
 	if err := applyPagination(query.Session(&gorm.Session{}), filter.Page, filter.PageSize).
-		Select("p.id AS reseller_id, c.id, c.site_name, c.logo, c.favicon, c.announcement_json, c.legal_json, c.support_json, c.seo_json, c.footer_links_json, c.nav_config_json, c.theme_json, c.created_at, c.updated_at").
+		Select(fields).
 		Order("p.id DESC").
 		Find(&rows).Error; err != nil {
 		return nil, 0, err

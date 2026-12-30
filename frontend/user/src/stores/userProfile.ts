@@ -161,6 +161,10 @@ export const useUserProfileStore = defineStore('user-profile', () => {
     let memberLevelsInflight: Promise<void> | null = null
 
     const loadMemberLevels = async (force = false) => {
+        if (useAppStore().isResellerTenant) {
+            memberLevels.value = []
+            return
+        }
         if (!force && memberLevels.value.length > 0) return
         // 商品卡片会并发调用，避免一页发出几十个相同请求
         if (!force && memberLevelsInflight) return memberLevelsInflight

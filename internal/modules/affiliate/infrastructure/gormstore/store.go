@@ -253,6 +253,20 @@ func (r *Store) GetCommissionByOrderAndProfile(orderID, profileID uint, commissi
 	return &commission, nil
 }
 
+// LockCommissionOrder 与退款按主单串行，拒绝已关闭、未支付、分站及已计邀请奖励的订单。
+func (r *Store) LockCommissionOrder(orderID uint) (*affiliatecontract.CommissionOrder, error) {
+	var row affiliatecontract.CommissionOrder
+	result := r.db.Table("orders").Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("total_amount, refunded_amount").
+		Where("id = ? AND parent_id IS NULL AND reseller_id IS NULL AND deleted_at IS NULL AND paid_at IS NOT NULL", orderID).
+		Where("referral_first_order = ? AND status NOT IN ?", false, []string{constants.OrderStatusRefunded, constants.OrderStatusCanceled}).
+		Take(&row)
+	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, result.Error
+}
+
 // CreateCommission 创建佣金记录
 func (r *Store) CreateCommission(commission *affiliatedomain.Commission) error {
 	return r.db.Create(commission).Error

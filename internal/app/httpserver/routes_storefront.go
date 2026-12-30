@@ -19,6 +19,7 @@ import (
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
 	paymenttransport "github.com/dujiao-next/internal/modules/payment/transport/http"
 	paymentcallbacktransport "github.com/dujiao-next/internal/modules/payment/transport/http/callback"
+	referralhttp "github.com/dujiao-next/internal/modules/referral/transport/http"
 	resellerthemetransport "github.com/dujiao-next/internal/modules/reseller/transport/http/theme"
 	resellertransport "github.com/dujiao-next/internal/modules/reseller/transport/http/user"
 	publicconfigtransport "github.com/dujiao-next/internal/modules/settings/transport/http/public"
@@ -83,7 +84,11 @@ func registerStorefrontRoutes(
 		contenttransport.RegisterPublicRoutes(public, publicContentHandler)
 		captchatransport.RegisterPublicRoutes(public, captchatransport.NewPublicHandler(c.CaptchaService))
 		affiliatetransport.RegisterPublicRoutes(public, affiliateHandler)
-		memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
+		referralhttp.RegisterPublicRoutes(public, c.ReferralStore)
+		{
+			public := public.Group("", middleware.RequireMainTenant("error.forbidden"))
+			memberleveltransport.RegisterPublicRoutes(public, publicMemberLevelHandler)
+		}
 	}
 
 	// 游客接口
@@ -154,7 +159,6 @@ func registerStorefrontRoutes(
 		paymenttransport.RegisterUserWriteRoutes(user, paymentWriteHandler)
 		paymenttransport.RegisterUserLatestRoute(user, paymentLatestHandler)
 		wallettransport.RegisterUserRoutes(user, userWalletHandler)
-		memberleveltransport.RegisterUserRoutes(user, userMemberLevelHandler)
 		giftCardRedeem := user.Group("", middleware.RateLimitMiddleware(redisClient, giftCardRedeemRule, middleware.KeyByUserIDAndIP))
 		giftcardtransport.RegisterUserRoutes(giftCardRedeem, userGiftCardHandler)
 		// 分销子站订单不参与主站推广返佣（见 order_service 的分销定价分支），
@@ -176,9 +180,12 @@ func registerStorefrontRoutes(
 			resellerthemetransport.RegisterRoutes(resellerConsole, userResellerThemeHandler)
 		}
 
-		// API 对接凭证仅主站可用，不允许分站账号按主站供货价采购。
+		referralhttp.RegisterUserRoutes(user, c.ReferralStore)
+
+		// 主站专属价和对接凭证不向分站开放。
 		{
 			user := user.Group("", middleware.RequireMainTenant("error.forbidden"))
+			memberleveltransport.RegisterUserRoutes(user, userMemberLevelHandler)
 			apicredentialtransport.RegisterUserRoutes(user, userApiCredentialHandler)
 		}
 	}

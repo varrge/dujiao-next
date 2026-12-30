@@ -17,6 +17,13 @@ const familyOf = (children: AdminOrder[], patch: Partial<AdminOrder>) => {
 }
 
 describe('订单详情利润', () => {
+  it('硬币与优惠券各扣一次，按商品实收计算利润和退款', () => {
+    const item = { ...makeItem(1, 40, 20), coupon_discount_amount: 10, coins_used: 500 }
+    const order = makeOrder({ total_amount: 25, items: [item] })
+    expect(profitOf(order, item, true)).toBe(5)
+    expect(profitOf({ ...order, refunded_amount: 25 }, item, true)).toBe(0)
+  })
+
   it('issue #386：价格 50、成本 30、全额退款 50，开启冲回成本后利润为 0', () => {
     const item = makeItem(1, 50, 30)
     const child = makeOrder({ id: 2, total_amount: 50, refunded_amount: 0, items: [item] })

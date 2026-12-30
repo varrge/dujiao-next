@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 	"github.com/dujiao-next/internal/persistence/gormutil"
@@ -18,6 +19,7 @@ import (
 type Store struct {
 	db                    *gorm.DB
 	guestCredentialSecret string
+	orders                func(*gorm.DB) ordercontract.Transaction
 }
 
 // New 创建支付 Store。

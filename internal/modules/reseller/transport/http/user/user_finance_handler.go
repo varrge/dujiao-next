@@ -16,7 +16,7 @@ import (
 
 // UserFinanceQueryService 是用户中心分销财务查询端点所需的最小用例接口。
 type UserFinanceQueryService interface {
-	GetUserFinanceDashboard(userID uint) (resellermodule.UserFinanceDashboard, error)
+	GetUserFinanceDashboard(userID uint, includeTrend bool) (resellermodule.UserFinanceDashboard, error)
 	ListUserBalanceAccounts(userID uint, filter resellermodule.UserBalanceAccountListFilter) ([]resellerdomain.BalanceAccount, int64, error)
 	ListUserLedgerEntries(userID uint, filter resellermodule.UserLedgerListFilter) ([]resellerdomain.LedgerEntry, int64, error)
 	ListUserWithdrawRequests(userID uint, filter resellermodule.UserWithdrawListFilter) ([]resellerdomain.WithdrawRequest, int64, error)
@@ -57,7 +57,12 @@ func (h *UserFinanceHandler) GetDashboard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, err := h.query.GetUserFinanceDashboard(uid)
+	includeTrend, err := ginutil.ParseQueryBool(c, "include_trend")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+		return
+	}
+	data, err := h.query.GetUserFinanceDashboard(uid, includeTrend)
 	if err != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.user_fetch_failed", err)
 		return
@@ -65,6 +70,7 @@ func (h *UserFinanceHandler) GetDashboard(c *gin.Context) {
 	resp := dto.NewResellerDashboardResp(data.Opened, data.Profile, data.Balances, data.WithdrawEnabled, data.WithdrawDisabledReason)
 	if data.Opened {
 		resp.Commissions = data.Commissions
+		resp.CommissionTrend = data.CommissionTrend
 	}
 	response.Success(c, resp)
 }

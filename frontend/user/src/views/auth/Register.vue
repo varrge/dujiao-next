@@ -23,10 +23,11 @@
         </div>
 
         <form class="space-y-6" @submit.prevent="handleRegister">
+          <ReferralCodeField v-if="showReferral" v-model="referralCode" />
           <div v-if="inviteOnlyEnabled">
             <label class="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
               <Ticket class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.invite.codeLabel') }}
+              {{ t(showReferral ? 'referral.accessCode' : 'auth.invite.codeLabel') }}
             </label>
             <Input v-model="inviteCode" type="text" required autocomplete="off" class="h-11" :placeholder="t('auth.invite.codePlaceholder')" />
             <p class="mt-1.5 text-xs text-muted-foreground">{{ t('auth.invite.registerHint') }}</p>
@@ -209,6 +210,7 @@
 </template>
 
 <script setup lang="ts">
+import ReferralCodeField from '@/components/ReferralCodeField.vue'
 import { useI18n } from 'vue-i18n'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
@@ -224,7 +226,7 @@ const { t } = useI18n()
 
 const {
   userAuthStore, brandSiteName,
-  email, emailLocalPart, selectedEmailDomain, password, showPassword, code, agreed, inviteCode, inviteOnlyEnabled, loginLink,
+  email, emailLocalPart, selectedEmailDomain, password, showPassword, code, agreed, inviteCode, inviteOnlyEnabled, referralCode, showReferral, loginLink,
   passwordStrength, error, sending, countdown,
   captchaPayload, turnstileToken, imageCaptchaRef, turnstileRef,
   captchaProvider, sendCodeCaptchaEnabled, turnstileSiteKey,

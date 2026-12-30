@@ -29,7 +29,7 @@ import { providerTypeLabel as providerTypeLabelMap, paymentChannelTypeLabel as p
 import { resolveSkuCodeFromSnapshot, resolveSkuSpecFromSnapshot } from '@/utils/sku'
 import { adminUrl } from '@/utils/adminBase'
 import { confirmAction } from '@/utils/confirm'
-import { buildItemRefundAllocation, calcItemProfit, toNumber } from '@/utils/orderProfit'
+import { buildItemRefundAllocation, calcItemProfit, itemRevenueAmount, toNumber } from '@/utils/orderProfit'
 
 const props = defineProps<{
   modelValue: boolean
@@ -149,6 +149,7 @@ const itemDiscountTotal = (item: AdminOrderItem) => {
     + positiveAmountValue(item.member_discount_amount)
     + positiveAmountValue(item.wholesale_discount_amount)
     + positiveAmountValue(item.coupon_discount_amount)
+    + (item.coins_used || 0) / 100
   ).toFixed(2))
 }
 
@@ -159,7 +160,7 @@ const formatItemDiscountTotal = (item: AdminOrderItem, currency?: string) => {
 }
 
 const itemPaidAmount = (item: AdminOrderItem) => {
-  const paid = positiveAmountValue(item.total_price) - positiveAmountValue(item.coupon_discount_amount)
+  const paid = itemRevenueAmount(item)
   return Number(Math.max(0, paid).toFixed(2))
 }
 
@@ -723,6 +724,13 @@ watch(
                   <div class="text-foreground font-mono mt-1">{{ formatMoney(selectedOrder.total_amount, selectedOrder.currency) }}</div>
                 </CardContent>
               </Card>
+              <Card v-if="selectedOrder.coins_used" class="min-w-0 rounded-lg border-border bg-background shadow-none">
+                <CardContent class="p-3 text-sm">
+                  <div>{{ t('admin.referrals.used', { n: selectedOrder.coins_used }) }}</div>
+                  <div class="mt-1 font-mono">{{ formatDiscountMoney(selectedOrder.coins_used / 100, selectedOrder.currency) }}</div>
+                  <div v-if="selectedOrder.coins_refunded">{{ t('admin.referrals.returned', { n: selectedOrder.coins_refunded }) }}</div>
+                </CardContent>
+              </Card>
               <Card v-if="hasPositiveAmount(selectedOrder.wallet_paid_amount)" class="min-w-0 rounded-lg border-border bg-background shadow-none">
                 <CardContent class="p-3">
                   <div class="text-xs text-muted-foreground">{{ t('admin.orders.detailWalletPaid') }}</div>
@@ -847,6 +855,7 @@ watch(
                     <div>{{ t('orderDetail.unitPriceLabel') }}：{{ formatMoney(item.original_unit_price, selectedOrder.currency) }}</div>
                     <div>{{ t('admin.orders.costPrice') }}：{{ formatMoney(item.cost_price, selectedOrder.currency) }}</div>
                     <div>{{ t('orderDetail.totalPriceLabel') }}：{{ formatMoney(item.original_total_price, selectedOrder.currency) }}</div>
+                    <div v-if="item.coins_used">{{ t('admin.referrals.used', { n: item.coins_used }) }}</div>
                     <div v-if="hasPositiveAmount(item.coupon_discount_amount)">
                       {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(item.coupon_discount_amount, selectedOrder.currency) }}
                     </div>
@@ -940,6 +949,7 @@ watch(
                         <div>{{ t('orderDetail.unitPriceLabel') }}：{{ formatMoney(item.original_unit_price, selectedOrder.currency) }}</div>
                         <div>{{ t('admin.orders.costPrice') }}：{{ formatMoney(item.cost_price, selectedOrder.currency) }}</div>
                         <div>{{ t('orderDetail.totalPriceLabel') }}：{{ formatMoney(item.original_total_price, selectedOrder.currency) }}</div>
+                        <div v-if="item.coins_used">{{ t('admin.referrals.used', { n: item.coins_used }) }}</div>
                         <div v-if="hasPositiveAmount(item.coupon_discount_amount)">
                           {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(item.coupon_discount_amount, selectedOrder.currency) }}
                         </div>

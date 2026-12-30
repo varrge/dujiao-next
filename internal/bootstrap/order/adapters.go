@@ -346,6 +346,9 @@ type orderCreateAdapter struct {
 
 func (a orderCreateAdapter) CreateOrder(input ordertransport.CreateOrderInput) (*orderdomain.Order, error) {
 	order, err := a.orders.CreateOrder(orderapp.CreateOrderInput{
+		UseCoins:            input.UseCoins,
+		ExpectedCoins:       input.ExpectedCoins,
+		ExpectedTotalCents:  input.ExpectedTotalCents,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               mapServiceOrderItems(input.Items),
@@ -418,6 +421,7 @@ func (a orderPaymentCreatorAdapter) CreatePayment(input ordertransport.CreatePay
 
 func (a orderPreviewAdapter) PreviewOrder(input ordertransport.CreateOrderInput) (*ordertransport.OrderPreview, error) {
 	preview, err := a.orders.PreviewOrder(orderapp.CreateOrderInput{
+		UseCoins:            input.UseCoins,
 		UserID:              input.UserID,
 		Tenant:              input.Tenant,
 		Items:               mapServiceOrderItems(input.Items),
@@ -472,6 +476,7 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 	items := make([]ordertransport.OrderPreviewItem, 0, len(preview.Items))
 	for _, item := range preview.Items {
 		items = append(items, ordertransport.OrderPreviewItem{
+			CoinsUsed:          item.CoinsUsed,
 			ProductID:          item.ProductID,
 			SKUID:              item.SKUID,
 			TitleJSON:          item.TitleJSON,
@@ -490,6 +495,9 @@ func mapOrderPreview(preview *orderapp.OrderPreview) *ordertransport.OrderPrevie
 		})
 	}
 	return &ordertransport.OrderPreview{
+		AvailableCoins:          preview.AvailableCoins,
+		MaxCoins:                preview.MaxCoins,
+		CoinsUsed:               preview.CoinsUsed,
 		Currency:                preview.Currency,
 		OriginalAmount:          preview.OriginalAmount,
 		MemberDiscountAmount:    preview.MemberDiscountAmount,

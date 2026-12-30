@@ -3,6 +3,7 @@ package integrationtest
 import (
 	"errors"
 	"testing"
+	"time"
 
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
@@ -51,6 +52,13 @@ func TestHandleOrderPaidResolvesPerItemAffiliateRate(t *testing.T) {
 		wantAmount string
 		wantRate   string
 	}{
+		{
+			name:       "exclude coins and coupon from repeat order commission",
+			globalRate: 10,
+			products:   []productdomain.Product{{ID: 1}},
+			items:      []orderdomain.OrderItem{{ProductID: 1, TotalPrice: amountOf("100"), CouponDiscount: amountOf("10"), CoinsUsed: 500}},
+			wantBase:   "85.00", wantAmount: "8.50", wantRate: "10.00",
+		},
 		{
 			name:       "single product inherits global rate",
 			globalRate: 10,
@@ -145,7 +153,7 @@ func TestHandleOrderPaidResolvesPerItemAffiliateRate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, db, _ := setupAffiliateServiceTest(t)
-			if err := db.AutoMigrate(&affiliatedomain.Commission{}); err != nil {
+			if err := db.AutoMigrate(&orderdomain.Order{}, &affiliatedomain.Commission{}); err != nil {
 				t.Fatalf("migrate commission: %v", err)
 			}
 			promoter := createAffiliateTestUser(t, db, "promoter@example.com")
@@ -154,6 +162,14 @@ func TestHandleOrderPaidResolvesPerItemAffiliateRate(t *testing.T) {
 			order := &orderdomain.Order{
 				ID: 10, UserID: promoter.ID + 1, Status: constants.OrderStatusPaid, AffiliateProfileID: &profile.ID,
 				Items: tc.items,
+			}
+			paidAt := time.Now()
+			order.PaidAt = &paidAt
+			for _, item := range order.Items {
+				order.TotalAmount = money.FromDecimal(order.TotalAmount.Decimal.Add(item.TotalPrice.Decimal).Sub(item.CouponDiscount.Decimal).Sub(decimal.New(item.CoinsUsed, -2)))
+			}
+			if err := db.Omit("Items").Create(order).Error; err != nil {
+				t.Fatal(err)
 			}
 			store := affiliategormstore.New(db)
 			settings := settingsapp.NewService(memorysettings.New())

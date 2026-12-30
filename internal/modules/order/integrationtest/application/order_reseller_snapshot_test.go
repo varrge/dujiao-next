@@ -16,6 +16,7 @@ import (
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	resellergormstore "github.com/dujiao-next/internal/modules/reseller/infrastructure/gormstore"
 
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
@@ -185,7 +186,7 @@ func newOrderResellerSnapshotFixture(t *testing.T) orderResellerSnapshotFixture 
 	}
 
 	resellerRepo := resellergormstore.New(db)
-	orderStore := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes")
+	orderStore := ordergormstore.New(db, "test-guest-credential-secret-with-32-bytes").WithReferrals(referralgormstore.UseTransaction)
 	q := &fakeOrderTimeoutQueue{}
 	svc := NewOrderService(OrderServiceOptions{
 		OrderStore:              orderStore,

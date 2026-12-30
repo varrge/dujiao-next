@@ -367,16 +367,19 @@ func (s *Service) AdminManualRefund(input AdminManualRefundInput) (*orderdomain.
 			return err
 		}
 		createdRecord = record
-		if s.affiliateRefund != nil && order.UserID > 0 {
+		if s.affiliateRefund != nil {
 			if err := s.affiliateRefund.HandleOrderRefunded(
 				tx.Affiliates(),
-				&order,
+				root,
 				amount,
-				refundedBefore,
+				root.RefundedAmount.Decimal,
 				"order_refunded_manual",
 			); err != nil {
 				return err
 			}
+		}
+		if err := s.refundCoins(tx, root, record, now); err != nil {
+			return err
 		}
 		if s.resellerAccounting != nil {
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), root, record, root.RefundedAmount.Decimal); err != nil {

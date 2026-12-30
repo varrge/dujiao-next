@@ -356,6 +356,12 @@ const navGroups = computed<NavGroup[]>(() => {
           permission: 'GET:/admin/affiliates/users',
         },
         {
+          label: t('admin.referrals.title'),
+          to: '/affiliates/referrals',
+          icon: Gift,
+          permission: 'GET:/admin/referrals/policy',
+        },
+        {
           label: t('admin.navItems.affiliatesCommissions'),
           to: '/affiliates/commissions',
           icon: ReceiptText,

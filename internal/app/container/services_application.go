@@ -123,6 +123,7 @@ func (c *Container) initApplicationServices() {
 		RiskControlService:      c.OrderRiskControlService,
 		ExpireMinutes:           c.Config.Order.PaymentExpireMinutes,
 	})
+	c.OrderService.SetReferrals(c.ReferralStore)
 	c.FulfillmentService = fulfillmentapp.New(fulfillmentapp.Options{
 		OrderStore:            c.OrderStore,
 		FulfillmentStore:      c.FulfillmentStore,

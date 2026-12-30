@@ -80,15 +80,16 @@ type ResellerOverlay interface {
 
 // Handler 处理公开站点配置 HTTP 请求。
 type Handler struct {
-	cache          ConfigCache
-	settings       Settings
-	payments       PaymentChannels
-	captcha        CaptchaPublic
-	telegram       TelegramAuthPublic
-	fallback       TelegramAuthFallback
-	google         GoogleAuthPublic
-	googleFallback GoogleAuthFallback
-	overlay        ResellerOverlay
+	referralsEnabled func(uint) bool
+	cache            ConfigCache
+	settings         Settings
+	payments         PaymentChannels
+	captcha          CaptchaPublic
+	telegram         TelegramAuthPublic
+	fallback         TelegramAuthFallback
+	google           GoogleAuthPublic
+	googleFallback   GoogleAuthFallback
+	overlay          ResellerOverlay
 }
 
 func NewHandler(
@@ -124,6 +125,19 @@ func NewHandler(
 	}
 }
 
+func (h *Handler) WithReferralStatus(enabled func(uint) bool) *Handler {
+	h.referralsEnabled = enabled
+	return h
+}
+
+// 开关独立于站点配置缓存，管理员保存后刷新立即生效。配置读取失败时保持关闭。
+func (h *Handler) sendConfig(c *gin.Context, data map[string]interface{}) {
+	data["referrals_enabled"] = h.referralsEnabled != nil && h.referralsEnabled(reseller.RequestResellerID(c.Request.Context()))
+	data["server_time"] = time.Now().UnixMilli()
+	data["app_version"] = version.Version
+	response.Success(c, data)
+}
+
 // GetConfig 获取全局配置。
 func (h *Handler) GetConfig(c *gin.Context) {
 	defaults := map[string]interface{}{
@@ -143,9 +157,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	var cached map[string]interface{}
 	if hit, err := h.cache.GetJSON(c.Request.Context(), cacheKey, &cached); err == nil && hit && matchesConfigHost(cached, tenant) {
-		cached["server_time"] = time.Now().UnixMilli()
-		cached["app_version"] = version.Version
-		response.Success(c, cached)
+		h.sendConfig(c, cached)
 		return
 	}
 
@@ -243,8 +255,7 @@ func (h *Handler) GetConfig(c *gin.Context) {
 
 	data["app_version"] = version.Version
 	_ = h.cache.SetJSON(c.Request.Context(), cacheKey, data, publicConfigCacheTTL)
-	data["server_time"] = time.Now().UnixMilli()
-	response.Success(c, data)
+	h.sendConfig(c, data)
 }
 
 func matchesConfigHost(cached map[string]interface{}, tenant reseller.TenantContext) bool {

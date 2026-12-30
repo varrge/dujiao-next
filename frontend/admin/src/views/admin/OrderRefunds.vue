@@ -272,6 +272,7 @@ watch(
             </TableCell>
             <TableCell class="px-6 py-4 font-mono text-foreground">
               {{ item.amount }} {{ item.currency }}
+              <div v-if="item.coins_refunded" class="text-xs text-muted-foreground">{{ t('admin.referrals.returned', { n: item.coins_refunded }) }}</div>
             </TableCell>
             <TableCell class="px-6 py-4 text-xs text-foreground">
               <span v-if="item.payment_fee_refunded" class="font-mono text-emerald-700">

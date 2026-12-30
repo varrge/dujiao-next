@@ -74,13 +74,13 @@ type GoogleRedirectCompletionResult struct {
 
 // UserGoogleService is the minimal Google authentication transport port.
 type UserGoogleService interface {
-	LoginWithGoogle(ctx context.Context, credential string) (*AuthLoginResult, error)
+	LoginWithGoogle(ctx context.Context, credential, referralCode string) (*AuthLoginResult, error)
 	GetGoogleBinding(ctx context.Context, userID uint) (*GoogleBindingResult, error)
 	BindGoogle(ctx context.Context, userID uint, credential string) (*GoogleBindingResult, error)
 	UnbindGoogle(ctx context.Context, userID uint) error
 	CreateGoogleRedirectIntent(ctx context.Context, flow string, userID uint, tenant GoogleRedirectTenant) (string, error)
 	CompleteGoogleRedirect(ctx context.Context, state, credential string, tenant GoogleRedirectTenant) (*GoogleRedirectCompletionResult, error)
-	ExchangeGoogleRedirectLogin(ctx context.Context, handle string, tenant GoogleRedirectTenant) (*AuthLoginResult, error)
+	ExchangeGoogleRedirectLogin(ctx context.Context, handle string, tenant GoogleRedirectTenant, referralCode string) (*AuthLoginResult, error)
 	ExchangeGoogleRedirectBind(ctx context.Context, handle string, userID uint, tenant GoogleRedirectTenant) (*GoogleBindingResult, error)
 }
 
@@ -98,7 +98,8 @@ func NewUserGoogleHandler(service UserGoogleService, recorder LoginRecorder) *Us
 }
 
 type UserGoogleCredentialRequest struct {
-	Credential string `json:"credential" binding:"required"`
+	ReferralCode string `json:"referral_code"`
+	Credential   string `json:"credential" binding:"required"`
 }
 
 func bindGoogleCredentialRequest(c *gin.Context, request *UserGoogleCredentialRequest) (bool, error) {
@@ -133,6 +134,7 @@ type googleLoginErrorRule struct {
 }
 
 var googleLoginErrorRules = []googleLoginErrorRule{
+	{target: ErrReferralCodeInvalid, code: response.CodeBadRequest, key: "error.referral_code_invalid", failReason: constants.LoginLogFailReasonBadRequest},
 	{target: ErrGoogleAuthDisabled, code: response.CodeBadRequest, key: "error.google_auth_disabled", failReason: constants.LoginLogFailReasonGoogleConfig},
 	{target: ErrGoogleAuthConfigInvalid, code: response.CodeInternal, key: "error.google_auth_config_invalid", failReason: constants.LoginLogFailReasonGoogleConfig, logErr: true},
 	{target: ErrGoogleJWKSUnavailable, code: response.CodeInternal, key: "error.google_service_unavailable", failReason: constants.LoginLogFailReasonGoogleConfig, logErr: true},
@@ -201,13 +203,9 @@ func (h *UserGoogleHandler) UserGoogleLogin(c *gin.Context) {
 		respondGoogleCredentialRequestError(c, tooLarge, err)
 		return
 	}
-	result, err := h.service.LoginWithGoogle(c.Request.Context(), request.Credential)
+	result, err := h.service.LoginWithGoogle(c.Request.Context(), request.Credential, request.ReferralCode)
 	if err != nil {
 		h.respondGoogleLoginError(c, err)
-		return
-	}
-	if result == nil || result.User == nil {
-		h.respondGoogleLoginError(c, errors.New("google login returned an empty result"))
 		return
 	}
 	h.respondGoogleLoginResult(c, result)
@@ -370,7 +368,17 @@ func (h *UserGoogleHandler) ExchangeGoogleRedirectLogin(c *gin.Context) {
 		return
 	}
 	tenant, _ := googleRedirectTenantFromContext(c)
-	result, err := h.service.ExchangeGoogleRedirectLogin(c.Request.Context(), handle, tenant)
+	var req struct {
+		ReferralCode string `json:"referral_code"`
+	}
+	if c.Request.ContentLength != 0 {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxGoogleCredentialRequestBodyBytes)
+		if err := c.ShouldBindJSON(&req); err != nil {
+			ginutil.RespondBindError(c, err)
+			return
+		}
+	}
+	result, err := h.service.ExchangeGoogleRedirectLogin(c.Request.Context(), handle, tenant, req.ReferralCode)
 	if err != nil {
 		if isGoogleRedirectStateError(err) {
 			respondGoogleRedirectAPIError(c, err)

@@ -14,6 +14,8 @@ import (
 
 // OrderSummary 订单列表响应（精简字段）
 type OrderSummary struct {
+	CoinsUsed               int64           `json:"coins_used"`
+	CoinsRefunded           int64           `json:"coins_refunded,omitempty"`
 	OrderNo                 string          `json:"order_no"`
 	Status                  string          `json:"status"`
 	Currency                string          `json:"currency"`
@@ -30,6 +32,8 @@ type OrderSummary struct {
 // NewOrderSummary 从 orderdomain.Order 构造 OrderSummary
 func NewOrderSummary(o *orderdomain.Order) OrderSummary {
 	s := OrderSummary{
+		CoinsUsed:               o.CoinsUsed,
+		CoinsRefunded:           o.CoinsRefunded,
 		OrderNo:                 o.OrderNo,
 		Status:                  o.Status,
 		Currency:                o.Currency,
@@ -63,6 +67,8 @@ func NewOrderSummaryList(orders []orderdomain.Order) []OrderSummary {
 
 // OrderDetail 订单详情响应（完整字段）
 type OrderDetail struct {
+	CoinsUsed                int64             `json:"coins_used"`
+	CoinsRefunded            int64             `json:"coins_refunded,omitempty"`
 	OrderNo                  string            `json:"order_no"`
 	GuestEmail               string            `json:"guest_email,omitempty"`
 	GuestLocale              string            `json:"guest_locale,omitempty"`
@@ -90,17 +96,20 @@ type OrderDetail struct {
 
 // OrderRefundResp 用户侧订单退款记录响应
 type OrderRefundResp struct {
-	Type      string       `json:"type"`
-	Amount    money.Amount `json:"amount"`
-	Currency  string       `json:"currency"`
-	Remark    string       `json:"remark,omitempty"`
-	CreatedAt time.Time    `json:"created_at"`
+	CoinsRefunded int64        `json:"coins_refunded"`
+	Type          string       `json:"type"`
+	Amount        money.Amount `json:"amount"`
+	Currency      string       `json:"currency"`
+	Remark        string       `json:"remark,omitempty"`
+	CreatedAt     time.Time    `json:"created_at"`
 }
 
 // NewOrderDetail 从 orderdomain.Order 构造 OrderDetail，
 // 内部自动处理 upstream 类型伪装和成本价清除。
 func NewOrderDetail(o *orderdomain.Order) OrderDetail {
 	d := OrderDetail{
+		CoinsUsed:               o.CoinsUsed,
+		CoinsRefunded:           o.CoinsRefunded,
 		OrderNo:                 o.OrderNo,
 		GuestEmail:              o.GuestEmail,
 		GuestLocale:             o.GuestLocale,
@@ -156,6 +165,7 @@ func truncateFulfillment(d *OrderDetail) {
 
 // OrderItemResp 订单项响应
 type OrderItemResp struct {
+	CoinsUsed                int64             `json:"coins_used"`
 	Title                    jsonmap.JSON      `json:"title"`
 	SKUSnapshot              jsonmap.JSON      `json:"sku_snapshot"`
 	Tags                     jsonslice.Strings `json:"tags"`
@@ -183,6 +193,7 @@ func newOrderItemResp(item *orderdomain.OrderItem) OrderItemResp {
 		ft = "manual"
 	}
 	return OrderItemResp{
+		CoinsUsed:                item.CoinsUsed,
 		Title:                    item.TitleJSON,
 		SKUSnapshot:              item.SKUSnapshotJSON,
 		Tags:                     item.Tags,

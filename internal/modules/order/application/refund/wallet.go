@@ -139,9 +139,9 @@ func (s *Service) AdminRefundToWallet(
 		if s.affiliateRefund != nil {
 			if err := s.affiliateRefund.HandleOrderRefunded(
 				tx.Affiliates(),
-				&order,
+				root,
 				amount,
-				refundedBefore,
+				root.RefundedAmount.Decimal,
 				"order_refunded_to_wallet",
 			); err != nil {
 				return err
@@ -167,6 +167,9 @@ func (s *Service) AdminRefundToWallet(
 		}
 		if err := orderRepository.CreateRefundRecord(record); err != nil {
 			return ErrRefundRecordCreateFailed
+		}
+		if err := s.refundCoins(tx, root, record, now); err != nil {
+			return err
 		}
 		if s.resellerAccounting != nil {
 			if err := s.resellerAccounting.HandleRefundDeduct(tx.ResellerAccounting(), root, record, root.RefundedAmount.Decimal); err != nil {

@@ -39,6 +39,7 @@ type DomainListFilter struct {
 
 // SiteConfigListFilter 分销站点配置列表过滤条件。
 type SiteConfigListFilter struct {
+	SiteOnly    bool // 仅检索店铺，不匹配店主邮箱和姓名。
 	Page        int
 	PageSize    int
 	ResellerID  uint
@@ -50,6 +51,12 @@ type SiteConfigListFilter struct {
 // DomainLookupRepository 是租户解析所需的最小域名查询端口。
 type DomainLookupRepository interface {
 	FindActiveVerifiedDomain(host string) (*resellerdomain.Domain, error)
+}
+
+// SiteDirectory 供按站点配置的后台功能查询店铺，站点标识以分销商 ID 为准。
+type SiteDirectory interface {
+	GetProfileByID(id uint) (*resellerdomain.Profile, error)
+	ListSiteConfigs(filter SiteConfigListFilter) ([]resellerdomain.SiteConfigListItem, int64, error)
 }
 
 // SiteConfigRepository 是站点配置用例所需的最小持久化端口。

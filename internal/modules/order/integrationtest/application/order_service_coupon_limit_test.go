@@ -22,6 +22,7 @@ import (
 	ordergormstore "github.com/dujiao-next/internal/modules/order/infrastructure/gormstore"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
 	promotiongormstore "github.com/dujiao-next/internal/modules/promotion/infrastructure/gormstore"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 
@@ -189,7 +190,7 @@ func newCouponLimitRaceFixture(t *testing.T, name string, usageLimit, perUserLim
 
 func (f couponLimitRaceFixture) service(coupons couponcontract.Repository, usages couponcontract.UsageRepository) *OrderService {
 	return NewOrderService(OrderServiceOptions{
-		OrderStore:       ordergormstore.New(f.db, "test-guest-credential-secret-with-32-bytes"),
+		OrderStore:       ordergormstore.New(f.db, "test-guest-credential-secret-with-32-bytes").WithReferrals(referralgormstore.UseTransaction),
 		UserStore:        usergormstore.New(f.db),
 		ProductStore:     productgormstore.NewProductStore(f.db),
 		ProductSKUStore:  productgormstore.NewSKUStore(f.db),

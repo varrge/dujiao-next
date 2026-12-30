@@ -22,6 +22,7 @@ export const useAppStore = defineStore('app', () => {
         return siteIcon ? getImageUrl(siteIcon) : '/dj.svg'
     })
     const tenantMode = computed(() => resolveTenantMode(config.value?.tenant?.mode))
+    const referralsEnabled = computed(() => tenantMode.value !== 'unknown' && config.value?.referrals_enabled === true)
     const isResellerTenant = computed(() => tenantMode.value === 'reseller')
     const hasIndependentAccounts = computed(() =>
         isResellerTenant.value && config.value?.tenant?.independent_accounts === true,
@@ -125,6 +126,7 @@ export const useAppStore = defineStore('app', () => {
         loading,
         serverTimeOffset,
         tenantMode,
+        referralsEnabled,
         isResellerTenant,
         hasIndependentAccounts,
         canAccessResellerConsole,

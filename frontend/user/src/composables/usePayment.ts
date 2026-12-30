@@ -7,6 +7,7 @@ import { useTelegramMiniAppStore } from '../stores/telegramMiniApp'
 import { orderStatusLabel } from '../utils/status'
 import { fulfillmentTypeLabel } from '../utils/fulfillment'
 import { debounceAsync } from '../utils/debounce'
+import { itemPayableCents } from '../utils/referral'
 import { copyText } from '../utils/clipboard'
 import { amountToCents, centsToAmount } from '../utils/money'
 import { buildSkuDisplayTextFromSnapshot } from '../utils/sku'
@@ -1159,6 +1160,12 @@ export function usePayment() {
 
   const statusLabel = (status: string) => orderStatusLabel(t, status)
 
+  const itemPayable = (item: any) => {
+    const price = amountToCents(item.total_price)
+    if (price === null) return item.total_price
+    return centsToAmount(itemPayableCents(price, amountToCents(item.coupon_discount_amount) || 0, item.coins_used))
+  }
+
   const formatMoney = (amount?: string, currency?: string) => {
     if (amount === null || amount === undefined || amount === '') return '-'
     if (currency === null || currency === undefined || currency === '') {
@@ -1422,6 +1429,7 @@ export function usePayment() {
     formatDate,
     statusLabel,
     formatMoney,
+    itemPayable,
     hasDiscountAmount,
     formatDiscountMoney,
     getLocalizedText,

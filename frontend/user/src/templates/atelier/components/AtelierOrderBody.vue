@@ -63,6 +63,7 @@
                 <div class="shrink-0 space-y-1 pl-[4.25rem] text-left text-xs tabular-nums text-muted-foreground sm:pl-0 sm:text-right">
                   <div>{{ t('orderDetail.unitPriceLabel') }}：{{ formatMoney(item.original_unit_price, order.currency) }}</div>
                   <div>{{ t('orderDetail.totalPriceLabel') }}：{{ formatMoney(item.original_total_price, order.currency) }}</div>
+                  <div v-if="item.coins_used">{{ t('referral.applied', { count: item.coins_used }) }}</div>
                   <div v-if="hasDiscountAmount(item.coupon_discount_amount)">
                     {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(item.coupon_discount_amount, order.currency) }}
                   </div>
@@ -273,6 +274,7 @@
           <div class="shrink-0 space-y-1 pl-[4.5rem] text-left text-xs tabular-nums text-muted-foreground sm:pl-0 sm:text-right">
             <div>{{ t('orderDetail.unitPriceLabel') }}：{{ formatMoney(item.original_unit_price, order.currency) }}</div>
             <div>{{ t('orderDetail.totalPriceLabel') }}：{{ formatMoney(item.original_total_price, order.currency) }}</div>
+            <div v-if="item.coins_used">{{ t('referral.applied', { count: item.coins_used }) }}</div>
             <div v-if="hasDiscountAmount(item.coupon_discount_amount)">
               {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(item.coupon_discount_amount, order.currency) }}
             </div>
@@ -331,6 +333,7 @@
           <div class="text-xs">{{ t('orderDetail.amountMemberDiscount') }}</div>
           <div class="mt-1 font-semibold tabular-nums">{{ formatDiscountMoney(order.member_discount_amount, order.currency) }}</div>
         </div>
+        <OrderCoins :order="order" />
         <div v-if="hasDiscountAmount(order.wholesale_discount_amount)" class="rounded-[14px] bg-success-soft p-3.5 text-success">
           <div class="text-xs">{{ t('orderDetail.amountWholesaleDiscount') }}</div>
           <div class="mt-1 font-semibold tabular-nums">{{ formatDiscountMoney(order.wholesale_discount_amount, order.currency) }}</div>
@@ -355,6 +358,7 @@
               <TableCell class="whitespace-nowrap px-4 font-mono text-xs text-muted-foreground">{{ formatDate(record.created_at) }}</TableCell>
               <TableCell class="whitespace-nowrap px-4 text-sm font-semibold tabular-nums text-foreground">
                 {{ formatMoney(record.amount, record.currency || order.currency) }}
+                <span v-if="record.coins_refunded" class="block text-xs text-muted-foreground">{{ t('referral.returned', { count: record.coins_refunded }) }}</span>
               </TableCell>
               <TableCell class="break-words whitespace-pre-wrap px-4 text-xs text-muted-foreground">
                 {{ refundReasonText(record.remark) }}
@@ -392,6 +396,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderCoins from '@/components/payment/OrderCoins.vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Copy, Download, Info } from 'lucide-vue-next'
 import { Badge, type BadgeVariants } from '@/components/ui/badge'

@@ -23,6 +23,7 @@ import (
 	usertotpapp "github.com/dujiao-next/internal/modules/identity/userauth/totp/application"
 	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
+	referralgormstore "github.com/dujiao-next/internal/modules/referral/infrastructure/gormstore"
 	reseller "github.com/dujiao-next/internal/modules/reseller/application"
 	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
@@ -114,10 +115,11 @@ func (c *Container) initIdentityAndCatalogServices() {
 	c.UserAuthService = userauthapp.NewService(c.Config, c.UserStore, c.ExternalIdentityStore, c.EmailVerificationStore, c.SettingService, c.EmailSender, c.TelegramAuthService)
 	c.UserAuthService.SetGoogleAuthService(c.GoogleAuthService)
 	c.UserAuthService.SetGoogleRedirectStore(userauthcachestore.NewGoogleRedirectStore())
-	c.UserAuthService.SetAuthUnitOfWork(userauthgormstore.New(gormdb.DB))
+	c.UserAuthService.SetAuthUnitOfWork(userauthgormstore.New(gormdb.DB).WithReferrals(referralgormstore.UseTransaction))
 	c.UserAuthService.SetEmailBrandResolver(c.EmailBrandResolver)
 	c.InviteCodeService = invitecodeapp.NewService(invitecodestore.New(gormdb.DB))
 	c.UserAuthService.SetInviteCodeChecker(c.InviteCodeService)
+	c.UserAuthService.SetReferralCodeChecker(c.ReferralStore)
 	c.UploadService = uploadapp.NewService(uploadapp.Policy{
 		MaxSize:           c.Config.Upload.MaxSize,
 		AllowedTypes:      c.Config.Upload.AllowedTypes,

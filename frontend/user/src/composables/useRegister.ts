@@ -6,6 +6,7 @@ import { debounceAsync } from '../utils/debounce'
 import { useAppStore } from '../stores/app'
 import { normalizeAuthReturnPath } from '../utils/googleRedirect'
 import type { CaptchaPayload } from '../api'
+import { registrationReferral } from '../utils/referral'
 import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import { useFormValidation, getPasswordStrength } from './useFormValidation'
@@ -36,6 +37,13 @@ export function useRegister() {
   // 支持站长分发 /auth/register?invite=CODE 预填邀请码
   const inviteCode = ref(typeof route.query.invite === 'string' ? route.query.invite.trim() : '')
 
+  const referralCode = ref(registrationReferral(appStore.referralsEnabled, route.query.ref))
+  const referralValue = computed(() => registrationReferral(appStore.referralsEnabled, referralCode.value))
+  const showReferral = computed(() => appStore.referralsEnabled)
+  watch([() => route.query.ref, showReferral], ([code, enabled]) => {
+    referralCode.value = registrationReferral(enabled, code)
+  })
+
   const passwordStrength = computed(() => getPasswordStrength(password.value))
   const error = ref('')
   const sending = ref(false)
@@ -57,6 +65,7 @@ export function useRegister() {
   const loginLink = computed(() => ({
     path: '/auth/login',
     query: {
+      ...(referralValue.value ? { ref: referralValue.value } : {}),
       ...(inviteCode.value ? { invite: inviteCode.value } : {}),
       ...(returnPath.value ? { redirect: returnPath.value } : {}),
     },
@@ -198,6 +207,7 @@ export function useRegister() {
         email: currentEmail,
         purpose: 'register',
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
+        referral_code: referralValue.value || undefined,
         captcha_payload: getCaptchaPayload(),
       })
       startCountdown()
@@ -232,6 +242,7 @@ export function useRegister() {
         code: emailVerificationEnabled.value ? code.value : '',
         agreement_accepted: agreed.value,
         invite_code: inviteOnlyEnabled.value ? inviteCode.value.trim() : undefined,
+        referral_code: referralValue.value || undefined,
       })
       router.push(returnPath.value || '/me/orders')
     } catch (err: any) {
@@ -257,6 +268,8 @@ export function useRegister() {
     code,
     agreed,
     inviteCode,
+    referralCode,
+    showReferral,
     inviteOnlyEnabled,
     loginLink,
     passwordStrength,

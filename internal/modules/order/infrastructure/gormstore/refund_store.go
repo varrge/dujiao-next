@@ -60,6 +60,12 @@ func (r *Store) GetRefundRecordByIDForUpdate(id uint) (*orderdomain.OrderRefundR
 	return &record, nil
 }
 
+func (r *Store) UpdateRefundRecordCoins(id uint, coins int64) error {
+	return r.db.Model(&orderdomain.OrderRefundRecord{}).
+		Where("id = ? AND deleted_at IS NULL", id).
+		UpdateColumn("coins_refunded", coins).Error
+}
+
 func (r *Store) UpdateRefundRecordPaymentFee(id uint, refunded bool, amount money.Amount, updatedAt time.Time) error {
 	return r.db.Model(&orderdomain.OrderRefundRecord{}).
 		Where("id = ? AND deleted_at IS NULL", id).

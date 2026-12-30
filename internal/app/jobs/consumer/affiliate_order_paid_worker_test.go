@@ -3,6 +3,7 @@ package consumer
 import (
 	"context"
 	"testing"
+	"time"
 
 	affiliateapp "github.com/dujiao-next/internal/modules/affiliate/application"
 	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
@@ -38,7 +39,7 @@ func TestAffiliateOrderPaidWorkerCreatesCommission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db failed: %v", err)
 	}
-	if err := db.AutoMigrate(&affiliatedomain.Profile{}, &affiliatedomain.Commission{}); err != nil {
+	if err := db.AutoMigrate(&affiliatedomain.Profile{}, &orderdomain.Order{}, &affiliatedomain.Commission{}); err != nil {
 		t.Fatalf("migrate failed: %v", err)
 	}
 	profile := affiliatedomain.Profile{UserID: 1, AffiliateCode: "WORKER1", Status: constants.AffiliateProfileStatusActive}
@@ -52,6 +53,12 @@ func TestAffiliateOrderPaidWorkerCreatesCommission(t *testing.T) {
 	order := &orderdomain.Order{
 		ID: 42, UserID: 2, Status: constants.OrderStatusPaid, AffiliateProfileID: &profile.ID,
 		Items: []orderdomain.OrderItem{{ProductID: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(100))}},
+	}
+	paidAt := time.Now()
+	order.PaidAt = &paidAt
+	order.TotalAmount = order.Items[0].TotalPrice
+	if err := db.Omit("Items").Create(order).Error; err != nil {
+		t.Fatal(err)
 	}
 	store := affiliategormstore.New(db)
 	c := New(&container.Container{

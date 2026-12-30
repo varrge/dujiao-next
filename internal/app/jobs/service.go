@@ -52,6 +52,11 @@ func registerPeriodicTasks(scheduler *asynq.Scheduler, consumer *jobconsumer.Con
 	if scheduler == nil || consumer == nil {
 		return
 	}
+	if consumer.ReferralStore != nil {
+		if _, err := scheduler.Register("@every 1m", queue.NewReferralSettleTask(), asynq.Queue(queue.DefaultQueue)); err != nil {
+			logger.Warnw("scheduler_register_referral_settle_failed", "error", err)
+		}
+	}
 	if consumer.AffiliateService != nil {
 		task := queue.NewAffiliateConfirmCommissionsTask()
 		entryID, err := scheduler.Register("@every 1m", task, asynq.Queue(queue.DefaultQueue))

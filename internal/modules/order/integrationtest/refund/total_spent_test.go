@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
+	affiliatedomain "github.com/dujiao-next/internal/modules/affiliate/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	memberleveldomain "github.com/dujiao-next/internal/modules/memberlevel/domain"
 	refundapp "github.com/dujiao-next/internal/modules/order/application/refund"
@@ -258,6 +259,40 @@ func TestParentAndChildRefundsOnlyDeductActualRefundAmount(t *testing.T) {
 				t.Fatalf("refund records: count=%d error=%v", count, err)
 			}
 		})
+	}
+}
+
+func TestChildRefundsReverseParentAffiliateCommission(t *testing.T) {
+	svc, db, parent := setupSpentRefund(t, 100)
+	commission := affiliatedomain.Commission{
+		AffiliateProfileID: 2, OrderID: parent.ID, CommissionType: constants.AffiliateCommissionTypeOrder,
+		BaseAmount: parent.TotalAmount, CommissionAmount: money.FromDecimal(decimal.NewFromInt(20)),
+		Status: constants.AffiliateCommissionStatusAvailable,
+	}
+	if err := db.Create(&commission).Error; err != nil {
+		t.Fatal(err)
+	}
+	first := createTestChildOrderWithFulfillmentType(t, db, parent, "FIRST", parent.Status, decimal.NewFromInt(60), constants.FulfillmentTypeManual, false)
+	second := createTestChildOrderWithFulfillmentType(t, db, parent, "SECOND", parent.Status, decimal.NewFromInt(40), constants.FulfillmentTypeManual, false)
+	for _, step := range []struct {
+		mode   string
+		id     uint
+		amount int64
+		want   string
+	}{
+		{"manual", first.ID, 60, "8.00"},
+		{"wallet", second.ID, 25, "3.00"},
+		{"manual", parent.ID, 15, "0.00"},
+	} {
+		if err := refundOrderForMode(svc, step.mode, step.id, step.amount); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.First(&commission, commission.ID).Error; err != nil || commission.CommissionAmount.String() != step.want {
+			t.Fatalf("%s: commission %s, want %s; err=%v", step.mode, commission.CommissionAmount.String(), step.want, err)
+		}
+	}
+	if commission.Status != constants.AffiliateCommissionStatusRejected || !commission.BaseAmount.Decimal.IsZero() {
+		t.Fatalf("fully refunded commission still available: %+v", commission)
 	}
 }
 

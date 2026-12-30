@@ -157,7 +157,19 @@ func TestResellerAccountingServiceGetUserFinanceDashboardScopesToUserProfile(t *
 		t.Fatalf("create other balance failed: %v", err)
 	}
 
-	dashboard, err := svc.query.GetUserFinanceDashboard(profile.UserID)
+	// 上周必然已结束，避免依赖测试运行时刻在本周内所处的位置。
+	posted := time.Now().AddDate(0, 0, -7)
+	for _, id := range []uint{profile.ID, other.ID} {
+		if err := db.Create(&resellerdomain.LedgerEntry{
+			ResellerID: id, CreatedAt: posted, Currency: "USD", Amount: money.FromDecimal(decimal.RequireFromString("18.50")),
+			Type: resellerdomain.LedgerTypeOrderProfit, Status: resellerdomain.LedgerStatusAvailable,
+			IdempotencyKey: fmt.Sprintf("dashboard:%d", id),
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dashboard, err := svc.query.GetUserFinanceDashboard(profile.UserID, true)
 	if err != nil {
 		t.Fatalf("GetUserFinanceDashboard failed: %v", err)
 	}
@@ -169,6 +181,14 @@ func TestResellerAccountingServiceGetUserFinanceDashboardScopesToUserProfile(t *
 	}
 	if len(dashboard.Balances) != 1 || dashboard.Balances[0].AvailableAmountCache.String() != "18.50" {
 		t.Fatalf("expected scoped balances, got %+v", dashboard.Balances)
+	}
+	trend := dashboard.CommissionTrend
+	if trend == nil || len(trend.Currencies) != 1 {
+		t.Fatalf("missing commission trend: %+v", trend)
+	}
+	usd := trend.Currencies[0]
+	if usd.Currency != "USD" || len(usd.Weekly) != 8 || usd.Weekly[6].Net.String() != "18.50" || !usd.Weekly[7].Net.IsZero() {
+		t.Fatalf("expected only this profile's commission from last week, got %+v", usd)
 	}
 }
 
@@ -182,7 +202,7 @@ func TestResellerAccountingServiceGetUserFinanceDashboardMarksWithdrawUnavailabl
 	if err := db.Save(&inactive).Error; err != nil {
 		t.Fatalf("disable profile failed: %v", err)
 	}
-	inactiveDashboard, err := svc.query.GetUserFinanceDashboard(inactive.UserID)
+	inactiveDashboard, err := svc.query.GetUserFinanceDashboard(inactive.UserID, false)
 	if err != nil {
 		t.Fatalf("GetUserFinanceDashboard inactive failed: %v", err)
 	}
@@ -195,7 +215,7 @@ func TestResellerAccountingServiceGetUserFinanceDashboardMarksWithdrawUnavailabl
 	if err := db.Save(&frozen).Error; err != nil {
 		t.Fatalf("freeze settlement failed: %v", err)
 	}
-	frozenDashboard, err := svc.query.GetUserFinanceDashboard(frozen.UserID)
+	frozenDashboard, err := svc.query.GetUserFinanceDashboard(frozen.UserID, false)
 	if err != nil {
 		t.Fatalf("GetUserFinanceDashboard frozen failed: %v", err)
 	}

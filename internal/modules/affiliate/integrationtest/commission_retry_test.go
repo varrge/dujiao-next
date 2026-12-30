@@ -2,6 +2,7 @@ package integrationtest
 
 import (
 	"testing"
+	"time"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -33,15 +34,21 @@ func (staticProductReader) ListByIDs([]uint) ([]productdomain.Product, error) {
 // 佣金重试任务晚于退款执行时，退款流程已找不到佣金可冲销，重试不能再生成佣金。
 func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 	for _, tc := range []struct {
-		status string
-		want   bool
+		status   string
+		referral bool
+		refund   int
+		want     bool
 	}{
-		{constants.OrderStatusPaid, true},
-		{constants.OrderStatusRefunded, false},
+		{constants.OrderStatusPaid, false, 0, true},
+		{constants.OrderStatusRefunded, false, 0, false},
+		{constants.OrderStatusPaid, true, 0, false},
+		{constants.OrderStatusPartiallyRefunded, true, 0, false},
+		{constants.OrderStatusPaid, false, 25, true},
+		{constants.OrderStatusPaid, false, 100, false},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			_, db, _ := setupAffiliateServiceTest(t)
-			if err := db.AutoMigrate(&affiliatedomain.Commission{}); err != nil {
+			if err := db.AutoMigrate(&orderdomain.Order{}, &affiliatedomain.Commission{}); err != nil {
 				t.Fatalf("migrate commission: %v", err)
 			}
 			promoter := createAffiliateTestUser(t, db, "promoter@example.com")
@@ -49,7 +56,20 @@ func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 
 			order := &orderdomain.Order{
 				ID: 10, UserID: promoter.ID + 1, Status: tc.status, AffiliateProfileID: &profile.ID,
+				ReferralFirstOrder: tc.referral, AffiliateCode: "PROMO1",
 				Items: []orderdomain.OrderItem{{ProductID: 1, TotalPrice: money.FromDecimal(decimal.NewFromInt(100))}},
+			}
+			paidAt := time.Now()
+			order.PaidAt = &paidAt
+			order.TotalAmount = order.Items[0].TotalPrice
+			if err := db.Omit("Items").Create(order).Error; err != nil {
+				t.Fatal(err)
+			}
+			// 模拟读取订单后、写入佣金前退款已提交。重试拿到的仍是原支付快照。
+			if tc.refund > 0 {
+				if err := db.Model(&orderdomain.Order{}).Where("id = ?", order.ID).Update("refunded_amount", tc.refund).Error; err != nil {
+					t.Fatal(err)
+				}
 			}
 			store := affiliategormstore.New(db)
 			settings := settingsapp.NewService(memorysettings.New())
@@ -63,6 +83,9 @@ func TestHandleOrderPaidSkipsRefundedOrder(t *testing.T) {
 			got, err := store.GetCommissionByOrderAndProfile(order.ID, profile.ID, constants.AffiliateCommissionTypeOrder)
 			if err != nil {
 				t.Fatalf("load commission: %v", err)
+			}
+			if got != nil && tc.refund == 25 && (got.BaseAmount.String() != "75.00" || got.CommissionAmount.String() != "15.00") {
+				t.Fatalf("commission ignored partial refund: %+v", got)
 			}
 			if (got != nil) != tc.want {
 				t.Fatalf("status %s: commission created=%v, want %v", tc.status, got != nil, tc.want)

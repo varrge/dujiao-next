@@ -220,6 +220,12 @@ const routes = [
         meta: { permission: 'GET:/admin/affiliates/users' },
       },
       {
+        path: 'affiliates/referrals',
+        name: 'referrals',
+        component: () => import('@/views/admin/Referrals.vue'),
+        meta: { permission: 'GET:/admin/referrals/policy' },
+      },
+      {
         path: 'affiliates/commissions',
         name: 'affiliates-commissions',
         component: () => import('@/views/admin/AffiliateCommissions.vue'),
@@ -405,6 +411,7 @@ const PAYMENT_PROTECTED_ROUTE_NAMES = new Set<string>([
   'reconciliation',
   'affiliates-withdraws',
   'affiliates-commissions',
+  'referrals',
   'resellers-operations',
   'resellers-ledger-entries',
   'resellers-balance-accounts',

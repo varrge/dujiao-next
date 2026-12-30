@@ -37,7 +37,7 @@ func (s *Service) HandleOrderPaid(orderID uint) error {
 		return err
 	}
 	// 重试任务可能晚于退款/取消执行，此时退款流程已找不到佣金可冲销，不能再生成
-	if order == nil || order.Status == constants.OrderStatusRefunded || order.Status == constants.OrderStatusCanceled {
+	if order == nil || order.ParentID != nil || order.ResellerID != nil || order.ReferralFirstOrder || order.Status == constants.OrderStatusRefunded || order.Status == constants.OrderStatusCanceled {
 		return nil
 	}
 	profile, err := s.resolveAffiliateProfileForOrder(order)
@@ -55,14 +55,6 @@ func (s *Service) HandleOrderPaid(orderID uint) error {
 	}
 
 	commissionType := constants.AffiliateCommissionTypeOrder
-	existing, err := s.repo.GetCommissionByOrderAndProfile(order.ID, profile.ID, commissionType)
-	if err != nil {
-		return err
-	}
-	if existing != nil {
-		return nil
-	}
-
 	calculation, err := s.calculateCommission(order, setting.CommissionRate)
 	if err != nil {
 		return err
@@ -100,7 +92,30 @@ func (s *Service) HandleOrderPaid(orderID uint) error {
 		ConfirmAt:          confirmAt,
 		AvailableAt:        availableAt,
 	}
-	return s.repo.CreateCommission(commission)
+	// 计算期间可能有退款提交。拿到主单锁后再检查幂等性和累计已退金额，
+	// 避免延迟任务在退款之后补发原始全额佣金。
+	return s.repo.WithinTransaction(func(tx affiliatecontract.Store) error {
+		locked, err := tx.LockCommissionOrder(order.ID)
+		if err != nil || locked == nil || !locked.TotalAmount.IsPositive() || locked.RefundedAmount.GreaterThanOrEqual(locked.TotalAmount) {
+			return err
+		}
+		existing, err := tx.GetCommissionByOrderAndProfile(order.ID, profile.ID, commissionType)
+		if err != nil || existing != nil {
+			return err
+		}
+		if locked.RefundedAmount.IsPositive() {
+			commission.BaseAmount = money.FromDecimal(afterRefund(baseAmount, locked.RefundedAmount, locked.TotalAmount))
+			commission.CommissionAmount = money.FromDecimal(afterRefund(commissionAmount, locked.RefundedAmount, locked.TotalAmount))
+			if !commission.CommissionAmount.Decimal.IsPositive() {
+				return nil
+			}
+		}
+		return tx.CreateCommission(commission)
+	})
+}
+
+func afterRefund(current, delta, remaining decimal.Decimal) decimal.Decimal {
+	return decimal.Max(decimal.Zero, current.Sub(current.Mul(delta).DivRound(remaining, 2)).Round(2))
 }
 
 // ConfirmDueCommissions 将到期佣金转可提现
@@ -220,20 +235,8 @@ func (s *Service) HandleOrderRefunded(
 		}
 
 		// 按“本次退款金额 / 当前剩余未退款金额”比例扣减当前佣金，避免多次退款时重复放大扣减。
-		deduct := currentCommission.Mul(delta).Div(remaining).Round(2)
-		nextCommission := currentCommission.Sub(deduct).Round(2)
-		if nextCommission.LessThan(decimal.Zero) {
-			nextCommission = decimal.Zero
-		}
-		currentBase := item.BaseAmount.Decimal.Round(2)
-		nextBase := currentBase
-		if currentBase.GreaterThan(decimal.Zero) {
-			baseDeduct := currentBase.Mul(delta).Div(remaining).Round(2)
-			nextBase = currentBase.Sub(baseDeduct).Round(2)
-			if nextBase.LessThan(decimal.Zero) {
-				nextBase = decimal.Zero
-			}
-		}
+		nextCommission := afterRefund(currentCommission, delta, remaining)
+		nextBase := afterRefund(item.BaseAmount.Decimal.Round(2), delta, remaining)
 
 		item.CommissionAmount = money.FromDecimal(nextCommission)
 		item.BaseAmount = money.FromDecimal(nextBase)
@@ -346,7 +349,7 @@ func (s *Service) calculateCommission(order *orderdomain.Order, globalCommission
 			if !ok {
 				continue
 			}
-			payable := item.TotalPrice.Decimal.Sub(item.CouponDiscount.Decimal).Round(2)
+			payable := item.TotalPrice.Decimal.Sub(item.CouponDiscount.Decimal).Sub(decimal.New(item.CoinsUsed, -2)).Round(2)
 			if payable.LessThanOrEqual(decimal.Zero) {
 				continue
 			}

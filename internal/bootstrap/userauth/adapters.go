@@ -27,6 +27,7 @@ import (
 	usertotpapp "github.com/dujiao-next/internal/modules/identity/userauth/totp/application"
 	userauthtransport "github.com/dujiao-next/internal/modules/identity/userauth/transport/http"
 	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 )
 
 func siteAuth(ctx context.Context, auth *userauthapp.Service) *userauthapp.Service {
@@ -114,8 +115,8 @@ func (a userVerifyTransportAdapter) GetRegistrationEnabled(defaultValue bool) (b
 	return a.settings.GetRegistrationEnabled(defaultValue)
 }
 
-func (a userVerifyTransportAdapter) SendVerifyCode(ctx context.Context, email, purpose, locale, inviteCode string) error {
-	return mapUserAuthTransportError(siteAuth(ctx, a.auth).SendVerifyCode(ctx, email, purpose, locale, inviteCode))
+func (a userVerifyTransportAdapter) SendVerifyCode(ctx context.Context, email, purpose, locale, inviteCode, referralCode string) error {
+	return mapUserAuthTransportError(siteAuth(ctx, a.auth).WithReferralCode(referralCode).SendVerifyCode(ctx, email, purpose, locale, inviteCode))
 }
 
 // userTelegramTransportAdapter 将用户认证服务适配为 Telegram widget/MiniApp transport 端口。
@@ -129,8 +130,8 @@ type userGoogleTransportAdapter struct {
 	auth *userauthapp.Service
 }
 
-func (a userGoogleTransportAdapter) LoginWithGoogle(ctx context.Context, credential string) (*userauthtransport.AuthLoginResult, error) {
-	result, err := siteAuth(ctx, a.auth).LoginWithGoogle(userauthapp.LoginWithGoogleInput{
+func (a userGoogleTransportAdapter) LoginWithGoogle(ctx context.Context, credential, referralCode string) (*userauthtransport.AuthLoginResult, error) {
+	result, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).LoginWithGoogle(userauthapp.LoginWithGoogleInput{
 		Credential: credential,
 		Context:    ctx,
 	})
@@ -206,8 +207,9 @@ func (a userGoogleTransportAdapter) ExchangeGoogleRedirectLogin(
 	ctx context.Context,
 	handle string,
 	tenant userauthtransport.GoogleRedirectTenant,
+	referralCode string,
 ) (*userauthtransport.AuthLoginResult, error) {
-	result, err := siteAuth(ctx, a.auth).ExchangeGoogleRedirectLogin(
+	result, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).ExchangeGoogleRedirectLogin(
 		ctx,
 		handle,
 		toGoogleRedirectApplicationTenant(ctx, tenant),
@@ -302,8 +304,8 @@ func (a userTelegramTransportAdapter) toServicePayload(payload userauthtransport
 	}
 }
 
-func (a userTelegramTransportAdapter) LoginWithTelegram(ctx context.Context, payload userauthtransport.TelegramAuthPayload) (*userauthtransport.AuthLoginResult, error) {
-	res, err := siteAuth(ctx, a.auth).LoginWithTelegram(userauthapp.LoginWithTelegramInput{
+func (a userTelegramTransportAdapter) LoginWithTelegram(ctx context.Context, payload userauthtransport.TelegramAuthPayload, referralCode string) (*userauthtransport.AuthLoginResult, error) {
+	res, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).LoginWithTelegram(userauthapp.LoginWithTelegramInput{
 		Payload: a.toServicePayload(payload),
 		Context: ctx,
 	})
@@ -313,8 +315,8 @@ func (a userTelegramTransportAdapter) LoginWithTelegram(ctx context.Context, pay
 	return toUserAuthTransportLoginResult(res), nil
 }
 
-func (a userTelegramTransportAdapter) LoginWithTelegramMiniApp(ctx context.Context, initData string) (*userauthtransport.AuthLoginResult, error) {
-	res, err := siteAuth(ctx, a.auth).LoginWithTelegramMiniApp(userauthapp.LoginWithTelegramMiniAppInput{
+func (a userTelegramTransportAdapter) LoginWithTelegramMiniApp(ctx context.Context, initData, referralCode string) (*userauthtransport.AuthLoginResult, error) {
+	res, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).LoginWithTelegramMiniApp(userauthapp.LoginWithTelegramMiniAppInput{
 		InitData: initData,
 		Context:  ctx,
 	})
@@ -374,8 +376,8 @@ func (a userTelegramOIDCTransportAdapter) StartTelegramOIDC(ctx context.Context,
 	return authURL, mapUserAuthTransportError(err)
 }
 
-func (a userTelegramOIDCTransportAdapter) LoginWithTelegramOIDC(ctx context.Context, code, state string) (*userauthtransport.AuthLoginResult, error) {
-	res, err := siteAuth(ctx, a.auth).LoginWithTelegramOIDC(userauthapp.LoginWithTelegramOIDCInput{
+func (a userTelegramOIDCTransportAdapter) LoginWithTelegramOIDC(ctx context.Context, code, state, referralCode string) (*userauthtransport.AuthLoginResult, error) {
+	res, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).LoginWithTelegramOIDC(userauthapp.LoginWithTelegramOIDCInput{
 		Code:    code,
 		State:   state,
 		Context: ctx,
@@ -410,8 +412,8 @@ func (a userLoginTransportAdapter) GetEmailVerificationEnabled(defaultValue bool
 	return a.settings.GetEmailVerificationEnabled(defaultValue)
 }
 
-func (a userLoginTransportAdapter) Register(ctx context.Context, email, password, code, inviteCode string, agreementAccepted, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error) {
-	user, token, expiresAt, err := siteAuth(ctx, a.auth).Register(email, password, code, inviteCode, agreementAccepted, emailVerificationEnabled)
+func (a userLoginTransportAdapter) Register(ctx context.Context, email, password, code, inviteCode, referralCode string, agreementAccepted, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error) {
+	user, token, expiresAt, err := siteAuth(ctx, a.auth).WithReferralCode(referralCode).Register(email, password, code, inviteCode, agreementAccepted, emailVerificationEnabled)
 	return user, token, expiresAt, mapUserAuthTransportError(err)
 }
 
@@ -657,6 +659,7 @@ func mapUserAuthTransportError(err error) error {
 		{userauthapp.ErrRegistrationDisabled, userauthtransport.ErrRegistrationDisabled},
 		{userauthapp.ErrInviteCodeRequired, userauthtransport.ErrInviteCodeRequired},
 		{userauthapp.ErrInviteCodeInvalid, userauthtransport.ErrInviteCodeInvalid},
+		{referralcontract.ErrInvalidCode, userauthtransport.ErrReferralCodeInvalid},
 		{userauthapp.ErrInviteTicketInvalid, userauthtransport.ErrInviteTicketInvalid},
 		{userauthapp.ErrAgreementRequired, userauthtransport.ErrAgreementRequired},
 		{userauthapp.ErrInvalidCredentials, userauthtransport.ErrInvalidCredentials},

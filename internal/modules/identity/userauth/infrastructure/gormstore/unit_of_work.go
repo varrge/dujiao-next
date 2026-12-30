@@ -12,6 +12,7 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 	userstore "github.com/dujiao-next/internal/modules/identity/user/infrastructure/gormstore"
 	userauthapp "github.com/dujiao-next/internal/modules/identity/userauth/application"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -20,12 +21,18 @@ import (
 
 // UnitOfWork implements the cross-aggregate authentication transaction port.
 type UnitOfWork struct {
-	db *gorm.DB
+	db        *gorm.DB
+	referrals func(*gorm.DB, uint) referralcontract.Transaction
 }
 
 // New constructs an authentication unit of work.
 func New(db *gorm.DB) *UnitOfWork {
 	return &UnitOfWork{db: db}
+}
+
+func (u *UnitOfWork) WithReferrals(factory func(*gorm.DB, uint) referralcontract.Transaction) *UnitOfWork {
+	u.referrals = factory
+	return u
 }
 
 // WithinTransaction runs all authentication persistence operations on one
@@ -44,7 +51,7 @@ func (u *UnitOfWork) WithinTransaction(ctx context.Context, fn func(userauthapp.
 	var err error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		err = u.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			return fn(&transaction{db: tx})
+			return fn(&transaction{db: tx, referrals: u.referrals})
 		})
 		if err == nil || !isRetryableTransactionError(err) || attempt == maxAttempts-1 {
 			return err
@@ -75,7 +82,8 @@ func isRetryableTransactionError(err error) bool {
 }
 
 type transaction struct {
-	db *gorm.DB
+	db        *gorm.DB
+	referrals func(*gorm.DB, uint) referralcontract.Transaction
 }
 
 func (t *transaction) GetUserByEmail(siteResellerID uint, email string) (*userdomain.User, error) {
@@ -122,6 +130,13 @@ func (t *transaction) CreateUser(user *userdomain.User) error {
 
 func (t *transaction) ConsumeInviteCode(code string, now time.Time) (uint, error) {
 	return invitecodestore.Consume(t.db, code, now)
+}
+
+func (t *transaction) BindReferral(siteID, accountSiteID, inviteeID uint, code string, now time.Time) error {
+	if t.referrals == nil {
+		return referralcontract.ErrInvalidCode
+	}
+	return t.referrals(t.db, siteID).Bind(inviteeID, accountSiteID, code, now)
 }
 
 func (t *transaction) UpdateUser(user *userdomain.User) error {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -150,6 +151,7 @@ func (h *AdminHandler) AdminManualConfirmPayment(c *gin.Context) {
 }
 
 var adminManualConfirmErrorRules = []mappedError{
+	{target: referralcontract.ErrCoinsChanged, code: response.CodeBadRequest, key: "error.referral_reopen_insufficient"},
 	{target: ErrPaymentInvalid, code: response.CodeBadRequest, key: "error.payment_invalid"},
 	{target: ErrPaymentNotFound, code: response.CodeNotFound, key: "error.payment_not_found"},
 	{target: ErrOrderNotFound, code: response.CodeNotFound, key: "error.order_not_found"},

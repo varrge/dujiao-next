@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
 	resellerdomain "github.com/dujiao-next/internal/modules/reseller/domain"
+	"github.com/dujiao-next/internal/persistence/gormutil"
 	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/shared/money"
 
@@ -51,7 +52,7 @@ func (r *Store) GetOrderEmail(id uint) (*resellercontract.OrderEmail, error) {
 		MetadataJSON jsonmap.JSON `gorm:"type:json"`
 	}
 	result := r.db.Table("reseller_ledger_entries AS l").
-		Select(`l.type,l.amount,l.currency,l.available_at,l.metadata_json,l.supply_income,s.reseller_amount AS retail_amount,o.order_no,u.email,u.locale,
+		Select(`l.type,l.amount,l.currency,l.available_at,l.metadata_json,l.supply_income,CASE WHEN o.coins_used > 0 THEN o.total_amount ELSE s.reseller_amount END AS retail_amount,o.order_no,u.email,u.locale,
 			CASE WHEN sh.position > 0 THEN COALESCE((SELECT d.domain FROM reseller_domains d WHERE d.reseller_id=sh.downline_id AND d.status='active' AND d.verification_status='verified' AND d.deleted_at IS NULL ORDER BY d.is_primary DESC,d.id LIMIT 1),'-') ELSE s.domain END AS domain,
 			CASE WHEN l.supply_income THEN COALESCE(sh.cost_amount,s.parent_base_amount) ELSE s.base_amount END AS base_amount,
 			CASE WHEN l.supply_income THEN COALESCE(sh.supply_amount,s.base_amount) ELSE s.reseller_amount END AS reseller_amount,
@@ -187,18 +188,68 @@ func (r *Store) ListDueLedgerScopes(now time.Time) ([]resellercontract.LedgerSco
 	return scopes, nil
 }
 
+func (r *Store) commissionEntries(resellerID uint) *gorm.DB {
+	return r.db.Model(&resellerdomain.LedgerEntry{}).
+		Where("reseller_id = ? AND status <> ? AND deleted_at IS NULL", resellerID, resellerdomain.LedgerStatusCanceled).
+		Where("type IN ?", []string{resellerdomain.LedgerTypeOrderProfit, resellerdomain.LedgerTypeRefundDeduct})
+}
+
 // CommissionSummary 按当前收款方汇总本店和供货佣金，提现拆分只改变状态。
 func (r *Store) CommissionSummary(resellerID uint) ([]resellercontract.CommissionSummary, error) {
 	var rows []resellercontract.CommissionSummary
-	err := r.db.Model(&resellerdomain.LedgerEntry{}).
-		Where("reseller_id = ? AND status <> ? AND deleted_at IS NULL", resellerID, resellerdomain.LedgerStatusCanceled).
-		Where("type IN ?", []string{resellerdomain.LedgerTypeOrderProfit, resellerdomain.LedgerTypeRefundDeduct}).
+	err := r.commissionEntries(resellerID).
 		Select(`currency, SUM(amount) AS net,
 			SUM(CASE WHEN supply_income THEN amount ELSE 0 END) AS supply_net,
 			SUM(CASE WHEN status = ? THEN amount ELSE 0 END) AS pending,
 			SUM(CASE WHEN status = ? THEN amount ELSE 0 END) AS withdrawn`, resellerdomain.LedgerStatusPendingConfirm, resellerdomain.LedgerStatusWithdrawn).
 		Group("currency").Order("currency").Scan(&rows).Error
 	return rows, err
+}
+
+// CommissionPeriodTotals 一次汇总所有日、周及同期区间，每个币种的金额顺序与 periods 一致。
+func (r *Store) CommissionPeriodTotals(resellerID uint, periods []resellercontract.CommissionPeriod) (map[string][]money.Amount, error) {
+	totals := make(map[string][]money.Amount)
+	if len(periods) == 0 {
+		return totals, nil
+	}
+	inPeriod := "created_at >= ? AND created_at < ?"
+	if gormutil.DialectName(r.db) == "sqlite" {
+		// SQLite 存储带时区的文本，直接比较字符串会把跨时区流水分到错误日期。
+		inPeriod = "julianday(created_at) >= julianday(?) AND julianday(created_at) < julianday(?)"
+	}
+	start, end := periods[0].Start, periods[0].End
+	args := make([]any, 0, len(periods)*2)
+	for _, period := range periods {
+		args = append(args, period.Start, period.End)
+		if period.Start.Before(start) {
+			start = period.Start
+		}
+		if period.End.After(end) {
+			end = period.End
+		}
+	}
+	columns := strings.Repeat(", SUM(CASE WHEN "+inPeriod+" THEN amount ELSE 0 END)", len(periods))
+	rows, err := r.commissionEntries(resellerID).
+		Where(inPeriod, start, end).
+		Select("currency"+columns, args...).
+		Group("currency").Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var currency string
+		values := make([]money.Amount, len(periods))
+		dest := []any{&currency}
+		for i := range values {
+			dest = append(dest, &values[i])
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
+		}
+		totals[currency] = values
+	}
+	return totals, rows.Err()
 }
 
 // ListLedgerEntries 分页列出分销账务流水。

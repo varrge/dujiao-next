@@ -72,6 +72,12 @@ type ProfileStatsAggregate struct {
 	WithdrawnCommission decimal.Decimal
 }
 
+// CommissionOrder 是发放佣金时在退款事务同一把锁下复核的金额。
+type CommissionOrder struct {
+	TotalAmount    decimal.Decimal
+	RefundedAmount decimal.Decimal
+}
+
 type Store interface {
 	WithinTransaction(fn func(Store) error) error
 
@@ -90,6 +96,7 @@ type Store interface {
 	GetLatestActiveProfileByVisitorKey(visitorKey string, since time.Time) (*domain.Profile, error)
 	CountClicksByProfile(profileID uint) (int64, error)
 
+	LockCommissionOrder(orderID uint) (*CommissionOrder, error)
 	GetCommissionByOrderAndProfile(orderID, profileID uint, commissionType string) (*domain.Commission, error)
 	CreateCommission(commission *domain.Commission) error
 	UpdateCommission(commission *domain.Commission) error

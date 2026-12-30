@@ -57,6 +57,7 @@ export interface ChangeUserPasswordPayload {
 }
 
 export interface TelegramAuthPayload {
+    referral_code?: string
     id: number
     first_name?: string
     last_name?: string
@@ -67,10 +68,12 @@ export interface TelegramAuthPayload {
 }
 
 export interface TelegramMiniAppAuthPayload {
+    referral_code?: string
     init_data: string
 }
 
 export interface GoogleCredentialPayload {
+    referral_code?: string
     credential: string
 }
 
@@ -458,7 +461,24 @@ export interface ResellerWithdrawData {
     created_at: string
 }
 
+export interface ResellerCommissionPoint {
+    start: string
+    net: string
+}
+
+export interface ResellerCommissionTrend {
+    as_of: string
+    currencies: {
+        currency: string
+        daily: ResellerCommissionPoint[]
+        weekly: ResellerCommissionPoint[]
+        yesterday_same_time: string
+        last_week_same_time: string
+    }[]
+}
+
 export interface ResellerDashboardData {
+    commission_trend?: ResellerCommissionTrend
     commissions?: { currency: string; pending: string; withdrawn: string; net: string; supply_net: string }[]
     opened: boolean
     profile?: ResellerProfileSummaryData

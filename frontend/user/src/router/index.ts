@@ -217,6 +217,13 @@ const router = createRouter({
             meta: { requiresUserAuth: true }
         },
         {
+            path: '/me/referrals',
+            name: 'personal-center-referrals',
+            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
+            props: { section: 'referrals' },
+            meta: { requiresUserAuth: true }
+        },
+        {
             path: '/me/affiliate',
             name: 'personal-center-affiliate',
             component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
@@ -359,6 +366,8 @@ router.beforeEach(async (to, _from, next) => {
         if (!userAuthStore.isAuthenticated) {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
+        } else if (to.name === 'personal-center-referrals' && !appStore.referralsEnabled) {
+            next('/me/orders')
         } else if (appStore.tenantMode !== 'main' && (to.name === 'personal-center-api' || to.name === 'personal-center-affiliate')) {
             next('/me/orders')
         } else if (appStore.isResellerTenant && to.name === 'reseller-apply') {

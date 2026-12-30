@@ -12,8 +12,7 @@ import (
 
 type transaction struct {
 	ordercontract.Transaction
-	db                    *gorm.DB
-	guestCredentialSecret string
+	store *Store
 }
 
 var _ paymentcontract.Transaction = transaction{}
@@ -27,19 +26,30 @@ func UseTransaction(tx *gorm.DB, guestCredentialSecret string) paymentcontract.T
 	if secret == "" {
 		panic("payment transaction: guest credential secret is required")
 	}
-	return transaction{
-		Transaction:           ordergormstore.UseTransaction(tx, secret),
-		db:                    tx,
-		guestCredentialSecret: secret,
+	return New(tx, secret).inTransaction(tx)
+}
+
+// WithOrderTransaction 复用订单工作单元的装配，使支付与下单使用相同的账本。
+func (s *Store) WithOrderTransaction(factory func(*gorm.DB) ordercontract.Transaction) *Store {
+	s.orders = factory
+	return s
+}
+
+func (s *Store) inTransaction(tx *gorm.DB) paymentcontract.Transaction {
+	bound := *s
+	bound.db = tx
+	if s.orders != nil {
+		return transaction{Transaction: s.orders(tx), store: &bound}
 	}
+	return transaction{Transaction: ordergormstore.UseTransaction(tx, s.guestCredentialSecret), store: &bound}
 }
 
 func (tx transaction) Payments() paymentcontract.Store {
-	return New(tx.db, tx.guestCredentialSecret)
+	return tx.store
 }
 
 func (tx transaction) PaymentChannels() paymentcontract.ChannelStore {
-	return NewChannelStore(tx.db)
+	return NewChannelStore(tx.store.db)
 }
 
 func (s *Store) WithinTransaction(fn func(paymentcontract.Transaction) error) error {
@@ -47,6 +57,6 @@ func (s *Store) WithinTransaction(fn func(paymentcontract.Transaction) error) er
 		return nil
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		return fn(UseTransaction(tx, s.guestCredentialSecret))
+		return fn(s.inTransaction(tx))
 	})
 }

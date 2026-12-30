@@ -13,6 +13,7 @@ import (
 	"time"
 
 	usercontract "github.com/dujiao-next/internal/modules/identity/user/contract"
+	referralcontract "github.com/dujiao-next/internal/modules/referral/contract"
 	"github.com/dujiao-next/internal/shared/passwordpolicy"
 
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
@@ -58,6 +59,8 @@ type Service struct {
 	memberLevelSvc        MemberLevelAssigner
 	authUnitOfWork        AuthUnitOfWork
 	inviteCodes           InviteCodeChecker
+	referralCodes         referralcontract.CodeChecker
+	referralCode          string
 }
 
 // WithRegistrationSource 只对本次请求的新建账号记录来源，已有账号登录不改变来源。

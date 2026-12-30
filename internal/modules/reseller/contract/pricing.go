@@ -41,6 +41,7 @@ type OrderPricingContext struct {
 
 // OrderPricingItem 分销下单定价明细行。
 type OrderPricingItem struct {
+	PlatformDiscount    decimal.Decimal
 	SupplyProfit        decimal.Decimal
 	ParentProfitAmount  decimal.Decimal
 	ProductID           uint
@@ -149,6 +150,9 @@ func (ctx *OrderPricingContext) BuildPricingSnapshotJSON() jsonmap.JSON {
 			"rule_source":           item.RuleSource,
 			"order_id":              item.OrderID,
 			"order_item_id":         item.OrderItemID,
+		}
+		if item.PlatformDiscount.IsPositive() {
+			entry["platform_discount"] = MoneyString(item.PlatformDiscount)
 		}
 		if item.SettingID != nil {
 			entry["setting_id"] = *item.SettingID

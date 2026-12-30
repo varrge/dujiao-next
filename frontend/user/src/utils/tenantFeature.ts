@@ -16,10 +16,11 @@ export function resolveTenantMode(mode: unknown): TenantMode {
 /** 按站点能力过滤个人中心侧栏入口。 */
 export function filterVisiblePersonalSections<T extends { key: string }>(
   items: T[],
-  options: { mode: TenantMode; canAccessResellerConsole: boolean; canApplyAtStore?: boolean },
+  options: { mode: TenantMode; canAccessResellerConsole: boolean; canApplyAtStore?: boolean; referralsEnabled?: boolean },
 ): T[] {
   return items.filter((item) => {
     if (item.key === 'reseller') return options.mode === 'reseller' ? options.canApplyAtStore === true : options.canAccessResellerConsole
+    if (item.key === 'referrals') return options.mode !== 'unknown' && options.referralsEnabled === true
     if (item.key === 'affiliate' || item.key === 'api') return options.mode === 'main'
     return true
   })

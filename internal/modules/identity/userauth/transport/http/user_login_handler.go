@@ -31,7 +31,7 @@ type UserLoginSettings interface {
 
 // UserLoginAuth 是注册/登录端点所需的认证端口。
 type UserLoginAuth interface {
-	Register(ctx context.Context, email, password, code, inviteCode string, agreementAccepted, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error)
+	Register(ctx context.Context, email, password, code, inviteCode, referralCode string, agreementAccepted, emailVerificationEnabled bool) (*userdomain.User, string, time.Time, error)
 	LoginStep1(ctx context.Context, email, password string, rememberMe bool) (*AuthLoginResult, error)
 }
 
@@ -59,6 +59,7 @@ type UserRegisterRequest struct {
 	Password          string `json:"password" binding:"required"`
 	Code              string `json:"code"`
 	InviteCode        string `json:"invite_code"`
+	ReferralCode      string `json:"referral_code"`
 	AgreementAccepted bool   `json:"agreement_accepted"`
 }
 
@@ -100,7 +101,7 @@ func (h *UserLoginHandler) UserRegister(c *gin.Context) {
 		return
 	}
 
-	user, token, expiresAt, err := h.auth.Register(c.Request.Context(), req.Email, req.Password, req.Code, req.InviteCode, req.AgreementAccepted, emailVerificationEnabled)
+	user, token, expiresAt, err := h.auth.Register(c.Request.Context(), req.Email, req.Password, req.Code, req.InviteCode, req.ReferralCode, req.AgreementAccepted, emailVerificationEnabled)
 	if err != nil {
 		if respondInviteCodeError(c, err) {
 			return
@@ -211,6 +212,7 @@ func (h *UserLoginHandler) UserLogin(c *gin.Context) {
 var (
 	ErrInviteCodeRequired  = errors.New("invite code required")
 	ErrInviteCodeInvalid   = errors.New("invite code invalid")
+	ErrReferralCodeInvalid = errors.New("referral code invalid")
 	ErrInviteTicketInvalid = errors.New("invite ticket invalid")
 )
 
@@ -254,6 +256,8 @@ func respondInviteCodeError(c *gin.Context, err error) bool {
 	switch {
 	case errors.Is(err, ErrInviteCodeRequired):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.invite_code_required", nil)
+	case errors.Is(err, ErrReferralCodeInvalid):
+		ginutil.RespondError(c, response.CodeBadRequest, "error.referral_code_invalid", nil)
 	case errors.Is(err, ErrInviteCodeInvalid):
 		ginutil.RespondError(c, response.CodeBadRequest, "error.invite_code_invalid", nil)
 	case errors.Is(err, ErrInviteTicketInvalid):

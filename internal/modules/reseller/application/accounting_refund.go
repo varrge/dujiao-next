@@ -111,7 +111,8 @@ func (s *AccountingLedgerService) HandleRefundDeduct(
 		break
 	}
 	total := snapshot.ResellerAmount.Decimal
-	if !total.IsPositive() {
+	// 硬币由平台补贴：价差按原价结算，但退款比例以买家的现金实付为分母。
+	if order.CoinsUsed > 0 || !total.IsPositive() {
 		total = order.TotalAmount.Decimal
 	}
 	targets, err := refundTargets(snapshot, childRefunds, total, refundedBefore.Add(refundAmount))
@@ -125,7 +126,7 @@ func (s *AccountingLedgerService) HandleRefundDeduct(
 		}
 		target := targets[index]
 		index++
-		return s.deductPayeeRefund(store, order, refundRecord, refundedBefore, payee, suffix, childRefunds, target)
+		return s.deductPayeeRefund(store, order, refundRecord, refundedBefore, payee, suffix, childRefunds, target, total)
 	})
 }
 
@@ -201,7 +202,7 @@ func refundTargets(s *resellerdomain.OrderSnapshot, children map[uint]decimal.De
 		if !ok {
 			continue
 		}
-		sale := decimalFromSnapshotValue(item["reseller_total_amount"])
+		sale := decimalFromSnapshotValue(item["reseller_total_amount"]).Sub(decimalFromSnapshotValue(item["platform_discount"]))
 		if seen[id] || !sale.IsPositive() || amount.GreaterThan(sale) {
 			return nil, resellercontract.ErrLedgerInvalidSnapshot
 		}
@@ -228,16 +229,13 @@ func refundTargets(s *resellerdomain.OrderSnapshot, children map[uint]decimal.De
 	return targets, nil
 }
 
-func (s *AccountingLedgerService) deductPayeeRefund(store resellercontract.AccountingLedgerStore, order *orderdomain.Order, refundRecord *orderdomain.OrderRefundRecord, refundedBefore decimal.Decimal, snapshot *resellerdomain.OrderSnapshot, suffix string, childRefunds map[uint]decimal.Decimal, target decimal.Decimal) error {
+func (s *AccountingLedgerService) deductPayeeRefund(store resellercontract.AccountingLedgerStore, order *orderdomain.Order, refundRecord *orderdomain.OrderRefundRecord, refundedBefore decimal.Decimal, snapshot *resellerdomain.OrderSnapshot, suffix string, childRefunds map[uint]decimal.Decimal, target, orderAmount decimal.Decimal) error {
 	refundAmount := refundRecord.Amount.Decimal.Round(2)
 	profit := snapshot.ProfitAmount.Decimal.Round(2)
 	if profit.LessThanOrEqual(decimal.Zero) {
 		return nil
 	}
-	orderAmount := snapshot.ResellerAmount.Decimal.Round(2)
-	if orderAmount.LessThanOrEqual(decimal.Zero) {
-		orderAmount = order.TotalAmount.Decimal.Round(2)
-	}
+	orderAmount = orderAmount.Round(2)
 	if orderAmount.LessThanOrEqual(decimal.Zero) {
 		return resellercontract.ErrLedgerInvalidSnapshot
 	}
@@ -312,6 +310,7 @@ func (s *AccountingLedgerService) deductPayeeRefund(store resellercontract.Accou
 				// 子单的供货金额等于该行成交额扣除销售方和本级以下各级的价差。
 				sale := decimalFromSnapshotValue(itemMap["reseller_total_amount"])
 				supply := sale.Sub(itemProfit)
+				sale = sale.Sub(decimalFromSnapshotValue(itemMap["platform_discount"]))
 				itemProfit = decimalFromSnapshotValue(itemMap["parent_profit_amount"])
 				for _, share := range snapshot.Shares {
 					if share.ResellerID == snapshot.ResellerID {

@@ -266,6 +266,7 @@
                   {{ formatDiscountMoney(order.promotion_discount_amount, order.currency) }}
                 </div>
               </div>
+              <OrderCoins :order="order" />
               <div v-if="hasDiscountAmount(order.wholesale_discount_amount)" class="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/30 rounded-xl p-3">
                 <div class="text-xs text-emerald-700 dark:text-emerald-400">{{ t('orderDetail.amountWholesaleDiscount') }}</div>
                 <div class="text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
@@ -304,7 +305,7 @@
                   </div>
                 </div>
                 <div class="text-[15px] font-bold tabular-nums text-foreground">
-                  {{ formatMoney(item.total_price, order.currency) }}
+                  {{ formatMoney(itemPayable(item), order.currency) }}
                 </div>
               </div>
             </div>
@@ -490,6 +491,7 @@
 </template>
 
 <script setup lang="ts">
+import OrderCoins from '@/components/payment/OrderCoins.vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Copy, ExternalLink } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'
@@ -517,7 +519,7 @@ const {
   customerFeeApplied, customerFeeAmountDisplay, payableAmountDisplay, walletBalanceDisplay,
   expectedWalletPaidDisplay, expectedOnlinePayDisplay, expectedOnlinePayCents, requiresOnlineChannel,
   paymentWalletPaidDisplay, paymentOnlinePayDisplay, isChannelDisabledForAmount, channelAmountLimitHint, canSubmitPayment,
-  formatDate, statusLabel, formatMoney, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText, fulfillmentTypeLabelText,
+  formatDate, statusLabel, formatMoney, itemPayable, hasDiscountAmount, formatDiscountMoney, getLocalizedText, orderItemSkuText, fulfillmentTypeLabelText,
   handleCopyPayLink, handleCopyWalletAddress, handleOpenPayLink, restoreCachedPayment, handleChangePaymentMethod,
   handlePayment, handleGuestAuthSubmit, handleRefresh,
 } = usePayment()

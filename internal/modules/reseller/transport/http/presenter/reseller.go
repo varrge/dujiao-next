@@ -59,6 +59,7 @@ type ResellerWithdrawResp struct {
 
 type ResellerDashboardResp struct {
 	Commissions            []resellercontract.CommissionSummary `json:"commissions,omitempty"`
+	CommissionTrend        *resellercontract.CommissionTrend    `json:"commission_trend,omitempty"`
 	Opened                 bool                                 `json:"opened"`
 	Profile                *ResellerProfileSummaryResp          `json:"profile,omitempty"`
 	Balances               []ResellerBalanceResp                `json:"balances,omitempty"`

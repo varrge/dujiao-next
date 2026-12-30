@@ -135,7 +135,7 @@ export const useUserAuthStore = defineStore('user-auth', () => {
         }
     }
 
-    const telegramOidcLogin = async (payload: { code: string; state: string }) => {
+    const telegramOidcLogin = async (payload: { code: string; state: string; referral_code?: string }) => {
         loading.value = true
         try {
             const response = await userAuthAPI.telegramOidcCallback(payload)
@@ -145,30 +145,30 @@ export const useUserAuthStore = defineStore('user-auth', () => {
         }
     }
 
-    const telegramMiniAppLogin = async (initData: string) => {
+    const telegramMiniAppLogin = async (initData: string, referralCode?: string) => {
         loading.value = true
         try {
-            const response = await userAuthAPI.telegramMiniAppLogin({ init_data: initData })
+            const response = await userAuthAPI.telegramMiniAppLogin({ init_data: initData, referral_code: referralCode })
             return handleLoginResponse(response.data.data)
         } finally {
             loading.value = false
         }
     }
 
-    const googleLogin = async (credential: string) => {
+    const googleLogin = async (credential: string, referralCode?: string) => {
         loading.value = true
         try {
-            const response = await userAuthAPI.googleLogin({ credential })
+            const response = await userAuthAPI.googleLogin({ credential, referral_code: referralCode })
             return handleLoginResponse(response.data.data)
         } finally {
             loading.value = false
         }
     }
 
-    const googleRedirectLogin = async () => {
+    const googleRedirectLogin = async (referralCode?: string) => {
         loading.value = true
         try {
-            const response = await userAuthAPI.googleRedirectExchange()
+            const response = await userAuthAPI.googleRedirectExchange(referralCode)
             return handleLoginResponse(response.data.data)
         } finally {
             loading.value = false

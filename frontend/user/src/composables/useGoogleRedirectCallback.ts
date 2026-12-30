@@ -1,6 +1,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '../stores/app'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import {
@@ -22,6 +23,7 @@ export function useGoogleRedirectCallback() {
   const route = useRoute()
   const router = useRouter()
   const userAuthStore = useUserAuthStore()
+  const appStore = useAppStore()
   const userProfileStore = useUserProfileStore()
   const loading = ref(true)
   const errMsg = ref('')
@@ -94,7 +96,7 @@ export function useGoogleRedirectCallback() {
       }
 
       returnPath = intent.returnPath
-      const result = await userAuthStore.googleRedirectLogin()
+      const result = await userAuthStore.googleRedirectLogin(appStore.referralsEnabled ? intent.referralCode : undefined)
       await continueAfterLogin(result)
     } catch (error: any) {
       fail(error?.message || t('auth.googleCallback.failed'))

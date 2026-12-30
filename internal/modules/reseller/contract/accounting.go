@@ -72,6 +72,7 @@ type AdminWithdrawListFilter struct {
 // UserFinanceDashboard 用户侧分销财务看板。
 type UserFinanceDashboard struct {
 	Commissions            []CommissionSummary
+	CommissionTrend        *CommissionTrend
 	Opened                 bool
 	Profile                *resellerdomain.Profile
 	Balances               []resellerdomain.BalanceAccount
@@ -85,6 +86,29 @@ type CommissionSummary struct {
 	Withdrawn money.Amount `json:"withdrawn"`
 	SupplyNet money.Amount `json:"supply_net"`
 	Net       money.Amount `json:"net"`
+}
+
+type CommissionTrend struct {
+	AsOf       time.Time                 `json:"as_of"`
+	Currencies []CurrencyCommissionTrend `json:"currencies"`
+}
+
+type CurrencyCommissionTrend struct {
+	Currency          string            `json:"currency"`
+	Daily             []CommissionPoint `json:"daily"`
+	Weekly            []CommissionPoint `json:"weekly"`
+	YesterdaySameTime money.Amount      `json:"yesterday_same_time"`
+	LastWeekSameTime  money.Amount      `json:"last_week_same_time"`
+}
+
+type CommissionPoint struct {
+	Start string       `json:"start"`
+	Net   money.Amount `json:"net"`
+}
+
+// CommissionPeriod 按入账时间统计的左闭右开区间。
+type CommissionPeriod struct {
+	Start, End time.Time
 }
 
 // UserLedgerListFilter 用户侧账务流水列表过滤条件。
@@ -162,6 +186,7 @@ type WithdrawListFilter struct {
 // AccountingQueryStore 是分销财务只读查询用例所需的最小持久化端口。
 type AccountingQueryStore interface {
 	CommissionSummary(resellerID uint) ([]CommissionSummary, error)
+	CommissionPeriodTotals(resellerID uint, periods []CommissionPeriod) (map[string][]money.Amount, error)
 	GetProfileByUserID(userID uint) (*resellerdomain.Profile, error)
 	ListBalanceAccounts(filter BalanceAccountListFilter) ([]resellerdomain.BalanceAccount, int64, error)
 	ListLedgerEntries(filter LedgerListFilter) ([]resellerdomain.LedgerEntry, int64, error)

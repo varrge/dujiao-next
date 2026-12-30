@@ -30,7 +30,8 @@ import (
 // depend on narrow contracts only.
 func NewHandler(c *container.Container) *channeltransport.Handler {
 	return channeltransport.New(channeltransport.Dependencies{
-		CategoryService: c.CategoryService, CategoryRepo: c.CategoryRepo,
+		ResolveReferralTenant: c.ResellerDomainResolver.ResolveRequest,
+		CategoryService:       c.CategoryService, CategoryRepo: c.CategoryRepo,
 		ProductService: c.ProductReadService, ProductRepo: c.ProductRepo,
 		ProductMappingRepo: c.ProductMappingRepo, SKUMappingRepo: c.SKUMappingRepo,
 		UserAuthService: identityAdapter{auth: c.UserAuthService}, MemberLevelService: c.MemberLevelService,
@@ -47,7 +48,8 @@ func identityServiceInput(input channeltransport.TelegramIdentityInput) userauth
 	return userauthapp.TelegramChannelIdentityInput{
 		ChannelUserID: input.ChannelUserID, Username: input.Username,
 		FirstName: input.FirstName, LastName: input.LastName, AvatarURL: input.AvatarURL,
-		InviteCode: input.InviteCode,
+		InviteCode:   input.InviteCode,
+		ReferralCode: input.ReferralCode,
 	}
 }
 
