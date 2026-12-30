@@ -18,7 +18,7 @@
       </template>
     </ResellerSectionHeader>
 
-    <ResellerPageState v-if="profileLoading || dashboardLoading || ordersLoading || setupLoading" loading :title="t('resellerConsole.common.loading')" />
+    <ResellerPageState v-if="profileLoading || dashboardLoading || setupLoading" loading :title="t('resellerConsole.common.loading')" />
 
     <template v-else-if="profileState.profileStatus !== 'active'">
       <Card class="overflow-hidden p-6 sm:p-8">
@@ -58,6 +58,26 @@
 
       <ResellerSalesMetrics v-if="stats" :stats="stats" />
       <p v-else role="alert" class="text-sm text-muted-foreground">{{ t('resellerConsole.sales.failed') }}</p>
+
+      <Card class="min-w-0 space-y-4 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <ResellerSegmented
+            v-model="lookup" :label="t('resellerConsole.dashboard.lookup')"
+            :options="[
+              { value: 'orders', label: t('resellerConsole.dashboard.lookupOrders'), icon: ShoppingBag },
+              { value: 'members', label: t('resellerConsole.dashboard.lookupMembers'), icon: Contact },
+            ]"
+          />
+          <RouterLink :to="lookup === 'orders' ? '/reseller/orders' : '/reseller/members'" class="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+            {{ t(lookup === 'orders' ? 'resellerConsole.dashboard.viewOrders' : 'resellerConsole.dashboard.viewMembers') }}
+            <ChevronRight class="h-4 w-4" />
+          </RouterLink>
+        </div>
+        <KeepAlive>
+          <ResellerOrders v-if="lookup === 'orders'" compact />
+          <ResellerMembers v-else compact />
+        </KeepAlive>
+      </Card>
 
       <ResellerCommissionTrend v-model:currency="commissionCurrency" :trend="dashboard?.commission_trend" />
 
@@ -158,68 +178,6 @@
           </RouterLink>
         </div>
       </section>
-
-      <!-- 最近订单 -->
-      <Card class="p-5">
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <h3 class="text-base font-bold text-foreground">{{ t('resellerConsole.orders.title') }}</h3>
-          <RouterLink to="/reseller/orders" class="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-            {{ t('resellerConsole.dashboard.viewOrders') }}
-            <ChevronRight class="h-4 w-4" />
-          </RouterLink>
-        </div>
-
-        <ResellerPageState v-if="recentOrders.length === 0" :title="t('resellerConsole.orders.empty')" :icon="ShoppingBag" />
-
-        <template v-else>
-          <!-- 桌面表 -->
-          <ResellerDataTable class="hidden lg:block">
-            <TableHeader>
-              <TableRow class="bg-muted/50">
-                <TableHead class="px-4">{{ t('resellerConsole.orders.orderNo') }}</TableHead>
-                <TableHead class="px-4">{{ t('resellerConsole.orders.status') }}</TableHead>
-                <TableHead class="px-4 text-right">{{ t('resellerConsole.orders.totalAmount') }}</TableHead>
-                <TableHead class="px-4 text-right">{{ t('resellerConsole.sales.commission') }}</TableHead>
-                <TableHead class="px-4">{{ t('resellerConsole.orders.createdAt') }}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="row in recentOrders" :key="row.order_no">
-                <TableCell class="px-4 py-3 tabular-nums text-xs text-foreground">{{ row.order_no }}</TableCell>
-                <TableCell class="px-4 py-3"><ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" /></TableCell>
-                <TableCell class="px-4 py-3 text-right tabular-nums text-xs">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</TableCell>
-                <TableCell class="px-4 py-3 text-right tabular-nums text-xs">{{ formatResellerConsoleAmount(row.net_commission, row.currency) }}</TableCell>
-                <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(row.created_at) }}</TableCell>
-              </TableRow>
-            </TableBody>
-          </ResellerDataTable>
-
-          <!-- 移动卡片 -->
-          <div class="space-y-3 lg:hidden">
-            <RouterLink
-              v-for="row in recentOrders"
-              :key="row.order_no"
-              :to="`/reseller/orders/${encodeURIComponent(row.order_no)}`"
-              class="block"
-            >
-              <ResellerRecordCard>
-                <template #header>
-                  <span class="min-w-0 truncate tabular-nums text-xs font-semibold text-foreground">{{ row.order_no }}</span>
-                  <ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" />
-                </template>
-                <div>
-                  <dt class="text-muted-foreground">{{ t('resellerConsole.orders.totalAmount') }}</dt>
-                  <dd class="mt-0.5 tabular-nums text-foreground">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</dd>
-                </div>
-                <div>
-                  <dt class="text-muted-foreground">{{ t('resellerConsole.sales.commission') }}</dt>
-                  <dd class="mt-0.5 tabular-nums text-foreground">{{ formatResellerConsoleAmount(row.net_commission, row.currency) }}</dd>
-                </div>
-              </ResellerRecordCard>
-            </RouterLink>
-          </div>
-        </template>
-      </Card>
     </template>
   </div>
 </template>
@@ -231,6 +189,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Contact,
   ExternalLink,
   Globe,
   Palette,
@@ -243,17 +202,17 @@ import {
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import ResellerOrders from './ResellerOrders.vue'
+import ResellerMembers from './ResellerMembers.vue'
 import { resellerAPI } from '../../api'
 import type { ResellerDomainData, ResellerSiteConfigSnapshotData } from '../../api/types'
 import ResellerCommissionTrend from '../../components/reseller-console/ResellerCommissionTrend.vue'
-import ResellerDataTable from '../../components/reseller-console/ResellerDataTable.vue'
+import ResellerSegmented from '../../components/reseller-console/ResellerSegmented.vue'
 import ResellerDonut from '../../components/reseller-console/ResellerDonut.vue'
 import ResellerSalesMetrics from '../../components/reseller-console/ResellerSalesMetrics.vue'
 import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
-import ResellerRecordCard from '../../components/reseller-console/ResellerRecordCard.vue'
 import ResellerSectionHeader from '../../components/reseller-console/ResellerSectionHeader.vue'
-import ResellerStatusBadge, { type ResellerBadgeTone } from '../../components/reseller-console/ResellerStatusBadge.vue'
+import ResellerStatusBadge from '../../components/reseller-console/ResellerStatusBadge.vue'
 import { useResellerFinance } from '../../composables/reseller/useResellerFinance'
 import { useResellerOrders } from '../../composables/reseller/useResellerOrders'
 import { useResellerProfile } from '../../composables/reseller/useResellerProfile'
@@ -263,16 +222,15 @@ import {
 } from '../../constants/reseller'
 import {
   formatResellerConsoleAmount,
-  formatResellerConsoleDate,
   resellerOrderStatusColor,
-  resellerOrderStatusTone,
 } from '../../utils/resellerConsole'
 
 const { t, te } = useI18n()
 const { loading: profileLoading, snapshot: profileSnapshot, state: profileState, load: loadProfile } = useResellerProfile()
 const { dashboardLoading, dashboard, loadDashboard } = useResellerFinance({ include_trend: true })
 const commissionCurrency = ref('')
-const { loading: ordersLoading, rows: recentOrders, stats, load: loadOrders, loadStats } = useResellerOrders()
+const lookup = ref<'orders' | 'members'>('orders')
+const { stats, loadStats } = useResellerOrders()
 const setupLoading = ref(false)
 const siteSnapshot = ref<ResellerSiteConfigSnapshotData | null>(null)
 const configuredProductCount = ref(0)
@@ -391,7 +349,6 @@ const statusLabel = (status?: string) => {
   const key = `resellerConsole.orders.statusMap.${status}`
   return te(key) ? t(key) : status
 }
-const statusTone = (status?: string) => resellerOrderStatusTone(status) as ResellerBadgeTone
 
 const loadSetupState = async () => {
   setupLoading.value = true
@@ -414,7 +371,7 @@ const loadSetupState = async () => {
 const initialize = async () => {
   await loadProfile()
   if (profileState.value.profileStatus !== 'active') return
-  await Promise.all([loadDashboard(), loadStats(), loadOrders({ page: 1, page_size: 5 }), loadSetupState()])
+  await Promise.all([loadDashboard(), loadStats(), loadSetupState()])
   setupCollapsed.value = allSetupDone.value
 }
 

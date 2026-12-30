@@ -3,6 +3,7 @@ package integrationtest
 import (
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/glebarez/sqlite"
 	"github.com/shopspring/decimal"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
@@ -28,6 +30,12 @@ func openResellerOrderServiceTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite failed: %v", err)
 	}
+	migrateOrderQueryTables(t, db)
+	return db
+}
+
+func migrateOrderQueryTables(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	if err := db.AutoMigrate(
 		&userdomain.User{},
 		&orderdomain.Order{},
@@ -38,7 +46,6 @@ func openResellerOrderServiceTestDB(t *testing.T) *gorm.DB {
 	); err != nil {
 		t.Fatalf("migrate failed: %v", err)
 	}
-	return db
 }
 
 func TestMemberRegistrationIsPrivateAndScoped(t *testing.T) {
@@ -55,14 +62,24 @@ func TestMemberRegistrationIsPrivateAndScoped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, total, err := svc.ListUserMembers(owner.UserID, 1, 20)
+	rows, total, err := svc.ListUserMembers(owner.UserID, 1, 20, "")
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].MaskedEmail != "g***@example.test" || rows[0].Email != "" {
 		t.Fatalf("unexpected membership: %+v %d %v", rows, total, err)
+	}
+	rows, total, err = svc.ListUserMembers(owner.UserID, 1, 20, " Guest1@Example.Test ")
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].MaskedEmail != "g***@example.test" || rows[0].Email != "" {
+		t.Fatalf("exact email lookup must still mask the result: %+v %d %v", rows, total, err)
+	}
+	for _, email := range []string{"guest0@example.test", "guest2@example.test", "guest3@example.test", "guest%@example.test", "guest_@example.test"} {
+		rows, total, err := svc.ListUserMembers(owner.UserID, 1, 20, email)
+		if err != nil || total != 0 || len(rows) != 0 {
+			t.Fatalf("unexpected match for %s: %+v %d %v", email, rows, total, err)
+		}
 	}
 	if err := db.Model(&owner).Update("status", "disabled").Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := svc.ListUserMembers(owner.UserID, 1, 20); err == nil {
+	if _, _, err := svc.ListUserMembers(owner.UserID, 1, 20, "guest1@example.test"); err == nil {
 		t.Fatal("disabled owner could view members")
 	}
 }
@@ -262,11 +279,86 @@ func TestResellerOrderServiceListUsesSnapshotAndHidesRiskFields(t *testing.T) {
 	if rows[0].OrderNo != order.OrderNo || rows[0].OrderNo == otherOrder.OrderNo {
 		t.Fatalf("unexpected order isolation: %+v", rows[0])
 	}
+	products := rows[0].Products
+	if len(products) != 1 || products[0].Title["zh-CN"] != "测试商品" || products[0].SKUSnapshot["规格"] != "A" || products[0].Quantity != 2 {
+		t.Fatalf("missing order product snapshot: %+v", products)
+	}
 	if rows[0].BaseAmount.StringFixed(2) != "100.00" || rows[0].ProfitAmount.StringFixed(2) != "30.00" {
 		t.Fatalf("expected snapshot amounts, got base=%s profit=%s", rows[0].BaseAmount.StringFixed(2), rows[0].ProfitAmount.StringFixed(2))
 	}
 	if rows[0].ProfitStatus != ResellerProfitStatusUnavailable {
 		t.Fatalf("blocked or ineligible profit must stay neutral unavailable, got %+v", rows[0])
+	}
+}
+
+func TestResellerOrderKeyword(t *testing.T) {
+	t.Run("sqlite", func(t *testing.T) {
+		checkOrderKeyword(t, openResellerOrderServiceTestDB(t))
+	})
+	t.Run("postgres", func(t *testing.T) {
+		dsn := os.Getenv("TEST_POSTGRES_DSN")
+		if dsn == "" {
+			t.Skip("TEST_POSTGRES_DSN not set")
+		}
+		db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		tx := db.Begin()
+		defer tx.Rollback()
+		schema := fmt.Sprintf("order_search_%d", time.Now().UnixNano())
+		if err := tx.Exec("CREATE SCHEMA " + schema).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Exec("SET LOCAL search_path TO " + schema).Error; err != nil {
+			t.Fatal(err)
+		}
+		migrateOrderQueryTables(t, tx)
+		checkOrderKeyword(t, tx)
+	})
+}
+
+func checkOrderKeyword(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	owner, parent, items := seedResellerOrderWithChildItemsFixture(t, db, "children@example.test")
+	other, _, _ := seedResellerOrderFixture(t, db, "single@example.test")
+	svc := NewResellerOrderService(resellergormstore.New(db))
+	if err := db.Model(&items[0]).Update("title_json", jsonmap.JSON{"zh-CN": "子订单商品 1", "en-US": "Annual Plan"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		uid          uint
+		keyword      string
+		wantProducts int
+	}{
+		{owner.UserID, "子订单商品", 2},
+		{owner.UserID, " annual ", 2},
+		{owner.UserID, parent.OrderNo, 2},
+		{owner.UserID, "测试商品", 0},
+		{other.UserID, "测试商品", 1},
+		{other.UserID, "子订单商品", 0},
+		{other.UserID, parent.OrderNo, 0},
+	} {
+		input := ResellerOrderListInput{Keyword: tc.keyword, Page: 1, PageSize: 1}
+		rows, total, err := svc.ListUserOrders(tc.uid, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stats, err := svc.StatsUserOrders(tc.uid, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != int64(len(rows)) || stats.Total != total || stats.PaidOrders != total {
+			t.Fatalf("%q: inconsistent list/counts: %d rows, total %d, stats %+v", tc.keyword, len(rows), total, stats)
+		}
+		if tc.wantProducts == 0 && total != 0 || tc.wantProducts > 0 && (total != 1 || len(rows[0].Products) != tc.wantProducts) {
+			t.Fatalf("unexpected search result for %+v: %+v", tc, rows)
+		}
 	}
 }
 

@@ -492,6 +492,7 @@ export interface ResellerOrderListParams {
     page_size?: number
     status?: string
     order_no?: string
+    keyword?: string
     created_from?: string
     created_to?: string
     paid_from?: string
@@ -512,6 +513,7 @@ export interface ResellerOrderData {
     domain: string
     buyer_label: string
     items_count: number
+    products?: Pick<ResellerOrderItemData, 'title' | 'sku_snapshot' | 'quantity'>[]
     created_at: string
     paid_at?: string | null
 }

@@ -61,6 +61,7 @@ func RegisterUserOrderRoutes(console gin.IRoutes, handler *UserOrderHandler) {
 	}
 	console.GET("/orders", handler.ListOrders)
 	console.GET("/members", handler.ListMembers)
+	console.POST("/members/search", handler.ListMembers)
 	console.GET("/orders/stats", handler.GetOrderStats)
 	console.GET("/orders/:order_no", handler.GetOrderDetail)
 }

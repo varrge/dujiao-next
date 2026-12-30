@@ -1,12 +1,16 @@
 <template>
   <div class="space-y-5">
-    <ResellerSectionHeader :title="t('resellerConsole.orders.title')" :description="t('resellerConsole.orders.description')" />
+    <ResellerSectionHeader v-if="!compact" :title="t('resellerConsole.orders.title')" :description="t('resellerConsole.orders.description')" />
 
     <ResellerSalesMetrics v-if="stats" :stats="stats" />
 
-    <ResellerFilterBar @search="reload" @reset="resetFilters">
+    <ResellerLookupForm
+      v-if="compact" v-model="filters.keyword" type="search" :loading="loading"
+      :placeholder="t('resellerConsole.orders.search')" @search="reload"
+    />
+    <ResellerFilterBar v-else @search="reload" @reset="resetFilters">
       <template #fields>
-        <Input v-model.trim="filters.order_no" :placeholder="t('resellerConsole.orders.search')" />
+        <Input v-model="filters.keyword" :placeholder="t('resellerConsole.orders.search')" :aria-label="t('resellerConsole.orders.search')" />
         <Select v-model="filters.status">
           <SelectTrigger>
             <SelectValue :placeholder="t('resellerConsole.orders.statusAll')" />
@@ -27,7 +31,8 @@
       </template>
     </ResellerFilterBar>
 
-    <ResellerPageState v-if="loading" loading :title="t('resellerConsole.common.loading')" />
+    <p v-if="compact && loading" role="status" class="text-sm text-muted-foreground">{{ t('resellerConsole.common.loading') }}</p>
+    <ResellerPageState v-else-if="loading" loading :title="t('resellerConsole.common.loading')" />
     <ResellerPageState
       v-else-if="error"
       :title="t('resellerConsole.common.loadFailed')"
@@ -54,7 +59,7 @@
       <ResellerDataTable class="hidden lg:block">
         <TableHeader>
           <TableRow class="bg-muted/50">
-            <TableHead class="px-4">{{ t('resellerConsole.orders.orderNo') }}</TableHead>
+            <TableHead class="px-4">{{ t('resellerConsole.orders.orderNo') }} / {{ t('resellerConsole.orderDetail.product') }}</TableHead>
             <TableHead class="px-4">{{ t('resellerConsole.orders.status') }}</TableHead>
             <TableHead class="px-4 text-right">{{ t('resellerConsole.orders.totalAmount') }}</TableHead>
             <TableHead class="px-4 text-right">{{ t('resellerConsole.sales.commission') }}</TableHead>
@@ -75,7 +80,12 @@
             class="cursor-pointer"
             @click="goDetail(row.order_no)"
           >
-            <TableCell class="px-4 py-3 tabular-nums text-xs text-foreground">{{ row.order_no }}</TableCell>
+            <TableCell class="min-w-48 space-y-1.5 px-4 py-3">
+              <RouterLink :to="`/reseller/orders/${encodeURIComponent(row.order_no)}`" class="break-all text-xs tabular-nums text-primary hover:underline" @click.stop>
+                {{ row.order_no }}
+              </RouterLink>
+              <ResellerOrderProducts :products="row.products" />
+            </TableCell>
             <TableCell class="px-4 py-3"><ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" /></TableCell>
             <TableCell class="px-4 py-3 text-right tabular-nums text-xs">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</TableCell>
             <TableCell class="px-4 py-3 text-right tabular-nums text-xs">{{ formatResellerConsoleAmount(row.net_commission, row.currency) }}</TableCell>
@@ -96,6 +106,10 @@
               <span class="min-w-0 truncate tabular-nums text-xs font-semibold text-foreground">{{ row.order_no }}</span>
               <ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" />
             </template>
+            <div class="col-span-2">
+              <dt class="sr-only">{{ t('resellerConsole.orderDetail.product') }}</dt>
+              <dd><ResellerOrderProducts :products="row.products" /></dd>
+            </div>
             <div>
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.totalAmount') }}</dt>
               <dd class="mt-0.5 tabular-nums text-foreground">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</dd>
@@ -132,7 +146,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { AlertTriangle, ChevronRight, ShoppingBag } from 'lucide-vue-next'
@@ -144,6 +158,8 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import ResellerDataTable from '../../components/reseller-console/ResellerDataTable.vue'
 import ResellerFilterBar from '../../components/reseller-console/ResellerFilterBar.vue'
 import ResellerHint from '../../components/reseller-console/ResellerHint.vue'
+import ResellerLookupForm from '../../components/reseller-console/ResellerLookupForm.vue'
+import ResellerOrderProducts from '../../components/reseller-console/ResellerOrderProducts.vue'
 import ResellerSalesMetrics from '../../components/reseller-console/ResellerSalesMetrics.vue'
 import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
 import ResellerRecordCard from '../../components/reseller-console/ResellerRecordCard.vue'
@@ -160,13 +176,10 @@ import {
 const { t, te } = useI18n()
 const router = useRouter()
 const { loading, error, rows, stats, pagination, load, loadStats } = useResellerOrders()
-const filters = reactive({ order_no: '', status: 'all', created_from: '', created_to: '' })
+const props = defineProps<{ compact?: boolean }>()
+const filters = reactive({ keyword: '', status: 'all', created_from: '', created_to: '' })
 
 const statusOptions = ['pending_payment', 'paid', 'fulfilling', 'partially_delivered', 'delivered', 'completed', 'partially_refunded', 'refunded', 'canceled']
-
-const hasActiveFilter = computed(() =>
-  Boolean(filters.order_no || (filters.status && filters.status !== 'all') || filters.created_from || filters.created_to),
-)
 
 const statusLabel = (status?: string) => {
   if (!status) return '-'
@@ -183,18 +196,24 @@ const profitTone = (status?: string): ResellerBadgeTone => {
 }
 
 const currentParams = () => ({
-  order_no: filters.order_no || undefined,
+  keyword: filters.keyword.trim() || undefined,
   status: filters.status && filters.status !== 'all' ? filters.status : undefined,
   created_from: filters.created_from || undefined,
   created_to: filters.created_to || undefined,
 })
 
-const reload = () => Promise.all([load({ ...currentParams(), page: 1 }), loadStats(currentParams())])
-const goPage = (page: number) => load({ ...currentParams(), page })
+const applied = ref(currentParams())
+const hasActiveFilter = computed(() => Object.values(applied.value).some(Boolean))
+const goPage = (page: number) => load({ ...applied.value, page, page_size: props.compact ? 5 : 20 })
+const reload = () => {
+  applied.value = currentParams()
+  void goPage(1)
+  if (!props.compact) void loadStats(applied.value)
+}
 const goDetail = (orderNo: string) => router.push(`/reseller/orders/${encodeURIComponent(orderNo)}`)
 
 const resetFilters = () => {
-  filters.order_no = ''
+  filters.keyword = ''
   filters.status = 'all'
   filters.created_from = ''
   filters.created_to = ''

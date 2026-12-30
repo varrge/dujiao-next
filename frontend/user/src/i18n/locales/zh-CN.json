@@ -1403,6 +1403,7 @@
       "total": "注册会员 · {count} 人",
       "empty": "暂无本店新注册会员",
       "email": "会员邮箱（已脱敏）",
+      "search": "输入完整注册邮箱",
       "date": "注册时间"
     },
     "enrollment": {
@@ -1549,6 +1550,10 @@
       "orderTotal": "销售订单",
       "domainCount": "域名数量",
       "viewOrders": "查看全部订单",
+      "lookup": "本店查询",
+      "lookupOrders": "订单查询",
+      "lookupMembers": "注册用户查询",
+      "viewMembers": "查看全部会员",
       "visitStore": "访问店铺",
       "storeLabel": "我的分销站",
       "noDomain": "暂无域名",
@@ -1877,7 +1882,7 @@
       "createdAt": "下单时间",
       "paidAt": "支付时间",
       "empty": "暂无销售订单",
-      "search": "搜索订单号",
+      "search": "搜索订单号或商品名",
       "viewDetail": "查看详情",
       "paidOrders": "已支付订单",
       "currencyKinds": "币种数量",

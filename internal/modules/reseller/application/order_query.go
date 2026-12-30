@@ -53,12 +53,12 @@ func (s *OrderQueryService) requireActiveProfileByUser(userID uint) (*resellerdo
 	return profile, nil
 }
 
-func (s *OrderQueryService) ListUserMembers(userID uint, page, pageSize int) ([]resellercontract.MemberRegistration, int64, error) {
+func (s *OrderQueryService) ListUserMembers(userID uint, page, pageSize int, email string) ([]resellercontract.MemberRegistration, int64, error) {
 	profile, err := s.requireActiveProfileByUser(userID)
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, total, err := s.store.ListRegistrations(profile.ID, page, pageSize)
+	rows, total, err := s.store.ListRegistrations(profile.ID, page, pageSize, strings.ToLower(strings.TrimSpace(email)))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -80,7 +80,16 @@ func (s *OrderQueryService) ListUserOrders(userID uint, input resellercontract.O
 	}
 	out := make([]resellercontract.OrderListItem, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, buildOrderListItem(row))
+		order := buildOrderListItem(row)
+		order.Products = make([]resellercontract.OrderProduct, 0, len(row.Items))
+		for _, item := range row.Items {
+			order.Products = append(order.Products, resellercontract.OrderProduct{
+				Title:       item.TitleJSON,
+				SKUSnapshot: item.SKUSnapshotJSON,
+				Quantity:    item.Quantity,
+			})
+		}
+		out = append(out, order)
 	}
 	return out, total, nil
 }
@@ -143,6 +152,7 @@ func orderSnapshotFilter(resellerID uint, input resellercontract.OrderListInput)
 		PageSize:    input.PageSize,
 		Status:      strings.TrimSpace(input.Status),
 		OrderNo:     strings.TrimSpace(input.OrderNo),
+		Keyword:     strings.TrimSpace(input.Keyword),
 		CreatedFrom: input.CreatedFrom,
 		CreatedTo:   input.CreatedTo,
 		PaidFrom:    input.PaidFrom,

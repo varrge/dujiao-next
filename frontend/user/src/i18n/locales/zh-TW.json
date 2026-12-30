@@ -1455,6 +1455,7 @@
       "total": "註冊會員 · {count} 人",
       "empty": "暫無本店新註冊會員",
       "email": "會員信箱（已遮罩）",
+      "search": "輸入完整註冊信箱",
       "date": "註冊時間"
     },
     "enrollment": {
@@ -1601,6 +1602,10 @@
       "orderTotal": "銷售訂單",
       "domainCount": "域名數量",
       "viewOrders": "查看全部訂單",
+      "lookup": "本店查詢",
+      "lookupOrders": "訂單查詢",
+      "lookupMembers": "註冊使用者查詢",
+      "viewMembers": "查看全部會員",
       "visitStore": "造訪店鋪",
       "storeLabel": "我的分銷站",
       "noDomain": "暫無域名",
@@ -1929,7 +1934,7 @@
       "createdAt": "下單時間",
       "paidAt": "支付時間",
       "empty": "暫無銷售訂單",
-      "search": "搜尋訂單號",
+      "search": "搜尋訂單號或商品名稱",
       "viewDetail": "查看詳情",
       "paidOrders": "已支付訂單",
       "currencyKinds": "幣種數量",

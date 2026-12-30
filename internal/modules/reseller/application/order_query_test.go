@@ -46,7 +46,7 @@ type orderQueryStoreStub struct {
 	profile *resellerdomain.Profile
 }
 
-func (s orderQueryStoreStub) ListRegistrations(resellerID uint, page, pageSize int) ([]resellercontract.MemberRegistration, int64, error) {
+func (s orderQueryStoreStub) ListRegistrations(resellerID uint, page, pageSize int, email string) ([]resellercontract.MemberRegistration, int64, error) {
 	return nil, 0, nil
 }
 

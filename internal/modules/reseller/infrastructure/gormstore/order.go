@@ -13,16 +13,20 @@ import (
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
 
 	"github.com/dujiao-next/internal/constants"
+	"github.com/dujiao-next/internal/persistence/gormutil"
 	"github.com/dujiao-next/internal/shared/money"
 	"gorm.io/gorm"
 )
 
-func (r *Store) ListRegistrations(resellerID uint, page, pageSize int) ([]resellercontract.MemberRegistration, int64, error) {
+func (r *Store) ListRegistrations(resellerID uint, page, pageSize int, email string) ([]resellercontract.MemberRegistration, int64, error) {
 	rows := []resellercontract.MemberRegistration{}
 	if resellerID == 0 {
 		return rows, 0, nil
 	}
 	q := r.db.Model(&userdomain.User{}).Where("registered_reseller_id = ? AND deleted_at IS NULL", resellerID)
+	if email != "" {
+		q = q.Where("email = ?", email)
+	}
 	var total int64
 	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -109,6 +113,20 @@ func applyResellerOrderSnapshotFilter(query *gorm.DB, filter resellercontract.Or
 	if orderNo := strings.TrimSpace(filter.OrderNo); orderNo != "" {
 		query = query.Where("orders.order_no LIKE ?", "%"+orderNo+"%")
 	}
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		// 与商品展示一致：优先查主单商品，没有时再查本店子单。多行命中也只计一单。
+		number, _ := gormutil.BuildLocalizedLikeCondition(query, []string{"orders.order_no"}, nil)
+		title, n := gormutil.BuildLocalizedLikeCondition(query, nil, []string{"oi.title_json"})
+		query = query.Where(`(`+number+` OR EXISTS (
+			SELECT 1 FROM order_items oi WHERE oi.deleted_at IS NULL AND oi.order_id IN (
+				SELECT orders.id
+				UNION ALL
+				SELECT child.id FROM orders child
+				WHERE child.parent_id = orders.id AND child.reseller_id = orders.reseller_id AND child.deleted_at IS NULL
+				AND NOT EXISTS (SELECT 1 FROM order_items p WHERE p.order_id = orders.id AND p.deleted_at IS NULL)
+			) AND (`+title+`)
+		))`, gormutil.RepeatLikeArgs("%"+keyword+"%", n+1)...)
+	}
 	if domain := strings.TrimSpace(filter.Domain); domain != "" {
 		query = query.Where("reseller_order_snapshots.domain = ?", domain)
 	}
@@ -145,7 +163,7 @@ func (r *Store) ListOrderSnapshotsByReseller(filter resellercontract.OrderSnapsh
 		Select("reseller_order_snapshots.*").
 		Preload("Order", "deleted_at IS NULL").
 		Preload("Order.Items", "deleted_at IS NULL").
-		Preload("Order.Children", "deleted_at IS NULL").
+		Preload("Order.Children", "deleted_at IS NULL AND reseller_id = ?", filter.ResellerID).
 		Preload("Order.Children.Items", "deleted_at IS NULL").
 		Order("orders.id DESC").
 		Find(&rows).Error; err != nil {
@@ -225,7 +243,7 @@ func (r *Store) GetOrderSnapshotByResellerOrderNo(resellerID uint, orderNo strin
 		Where("orders.order_no = ?", orderNo).
 		Preload("Order", "deleted_at IS NULL").
 		Preload("Order.Items", "deleted_at IS NULL").
-		Preload("Order.Children", "deleted_at IS NULL").
+		Preload("Order.Children", "deleted_at IS NULL AND reseller_id = ?", resellerID).
 		Preload("Order.Children.Items", "deleted_at IS NULL").
 		First(&snapshot).Error
 	if err != nil {

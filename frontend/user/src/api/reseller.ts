@@ -17,7 +17,12 @@ export const resellerAPI = {
     storeEnrollment: () => userApi.get('/store-enrollment'),
     applyAtStore: (reason: string) => userApi.post('/store-enrollment', { reason }),
     managementProfile: () => userApi.get('/reseller/profile'),
-    members: (page = 1) => userApi.get('/reseller/members', { params: { page, page_size: 20 } }),
+    members: (page = 1, pageSize = 20, email = '') => {
+        const params = { page, page_size: pageSize }
+        return email
+            ? userApi.post('/reseller/members/search', { email }, { params })
+            : userApi.get('/reseller/members', { params })
+    },
     team: (page = 1) => userApi.get('/reseller/team', { params: { page } }),
     reviewTeamMember: (id: number, action: TeamReviewAction, reason: string) =>
         userApi.post(`/reseller/team/${id}/review`, { action, reason }),

@@ -1455,6 +1455,7 @@
       "total": "Registered members · {count}",
       "empty": "No new members registered here yet",
       "email": "Masked member email",
+      "search": "Enter the full email address",
       "date": "Registered at"
     },
     "enrollment": {
@@ -1601,6 +1602,10 @@
       "orderTotal": "Sales orders",
       "domainCount": "Domains",
       "viewOrders": "View all orders",
+      "lookup": "Store search",
+      "lookupOrders": "Orders",
+      "lookupMembers": "Registered users",
+      "viewMembers": "View all members",
       "visitStore": "Visit store",
       "storeLabel": "My storefront",
       "noDomain": "No domain",
@@ -1929,7 +1934,7 @@
       "createdAt": "Created at",
       "paidAt": "Paid at",
       "empty": "No sales orders",
-      "search": "Search order no",
+      "search": "Order number or product name",
       "viewDetail": "Details",
       "paidOrders": "Paid orders",
       "currencyKinds": "Currencies",

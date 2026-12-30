@@ -23,6 +23,7 @@ type OrderListInput struct {
 	PageSize    int
 	Status      string
 	OrderNo     string
+	Keyword     string
 	CreatedFrom *time.Time
 	CreatedTo   *time.Time
 	PaidFrom    *time.Time
@@ -42,8 +43,16 @@ type OrderListItem struct {
 	Domain        string
 	BuyerLabel    string
 	ItemsCount    int
+	Products      []OrderProduct
 	CreatedAt     time.Time
 	PaidAt        *time.Time
+}
+
+// OrderProduct 仅展示下单时的商品信息，不包含成本、交付内容或买家提交的表单。
+type OrderProduct struct {
+	Title       jsonmap.JSON `json:"title"`
+	SKUSnapshot jsonmap.JSON `json:"sku_snapshot"`
+	Quantity    int          `json:"quantity"`
 }
 
 // OrderItemDetail 分销商视角订单明细行。
@@ -89,6 +98,7 @@ type OrderSnapshotListFilter struct {
 	ResellerID  uint
 	Status      string
 	OrderNo     string
+	Keyword     string
 	Domain      string
 	Currency    string
 	CreatedFrom *time.Time
@@ -118,7 +128,7 @@ type MemberRegistration struct {
 
 // OrderQueryStore 是分销销售订单只读查询用例所需的最小持久化端口。
 type OrderQueryStore interface {
-	ListRegistrations(resellerID uint, page, pageSize int) ([]MemberRegistration, int64, error)
+	ListRegistrations(resellerID uint, page, pageSize int, email string) ([]MemberRegistration, int64, error)
 	GetProfileByUserID(userID uint) (*resellerdomain.Profile, error)
 	GetProfileByID(id uint) (*resellerdomain.Profile, error)
 	ListOrderSnapshotsByReseller(filter OrderSnapshotListFilter) ([]OrderSnapshotRow, int64, error)

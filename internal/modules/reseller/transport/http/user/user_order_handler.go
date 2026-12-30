@@ -1,6 +1,7 @@
 package userhttp
 
 import (
+	"net/http"
 	"strings"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 // UserOrderService 是用户中心分销订单只读端点所需的最小用例接口。
 type UserOrderService interface {
-	ListUserMembers(userID uint, page, pageSize int) ([]resellermodule.MemberRegistration, int64, error)
+	ListUserMembers(userID uint, page, pageSize int, email string) ([]resellermodule.MemberRegistration, int64, error)
 	ListUserOrders(userID uint, input resellermodule.OrderListInput) ([]resellermodule.OrderListItem, int64, error)
 	GetUserOrderDetail(userID uint, orderNo string) (*resellermodule.OrderDetail, error)
 	StatsUserOrders(userID uint, input resellermodule.OrderListInput) (resellermodule.OrderStats, error)
@@ -38,8 +39,18 @@ func (h *UserOrderHandler) ListMembers(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// 完整邮箱只放在请求体中，避免出现在 URL 和访问日志里。
+	var search struct {
+		Email string `json:"email" binding:"required,max=254,email"`
+	}
+	if c.Request.Method == http.MethodPost {
+		if err := c.ShouldBindJSON(&search); err != nil {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", err)
+			return
+		}
+	}
 	page, size := ginutil.ParsePagination(c)
-	rows, total, err := h.orders.ListUserMembers(uid, page, size)
+	rows, total, err := h.orders.ListUserMembers(uid, page, size, search.Email)
 	if err != nil {
 		respondUserOrderError(c, err, "error.user_fetch_failed")
 		return
@@ -127,6 +138,7 @@ func orderListInputFromQuery(c *gin.Context, page, pageSize int) (resellermodule
 		PageSize:    pageSize,
 		Status:      strings.TrimSpace(c.Query("status")),
 		OrderNo:     strings.TrimSpace(c.Query("order_no")),
+		Keyword:     strings.TrimSpace(c.Query("keyword")),
 		CreatedFrom: createdFrom,
 		CreatedTo:   createdTo,
 		PaidFrom:    paidFrom,
